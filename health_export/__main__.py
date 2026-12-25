@@ -1,0 +1,127 @@
+"""The command line: check where the output goes, read the export, write the files."""
+
+import argparse
+import csv
+import json
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
+from pathlib import Path
+from xml.parsers import expat
+
+from .reader import Refused, read
+
+REPOSITORY = Path(__file__).resolve().parent.parent
+OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "summary.json")
+NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+
+
+def check_destination(out):
+    path = Path(out)
+    # samefile, not a string match: the Mac's disk ignores case.
+    if any(part.exists() and os.path.samefile(part, REPOSITORY) for part in (path, *path.parents)):
+        raise Refused("the output folder is inside this repository")
+    if path.exists() and not path.is_dir():
+        raise Refused("the output folder is a file")
+    there = [name for name in OUTPUTS if os.path.lexists(path / name)]
+    if there:
+        raise Refused("not overwriting: %s already in %s" % (", ".join(there), out))
+
+
+def decimal(value):
+    return "" if value is None else format(value, ".12g")
+
+
+def cell(value):
+    """Text a spreadsheet would run as a formula gets a leading quote; numbers stay as they are."""
+    text = str(value)
+    if text.startswith(("=", "+", "-", "@")) and not NUMBER.fullmatch(text):
+        return "'" + text
+    return text
+
+
+def tables(totals):
+    yield "daily.csv", ("date", "type", "source", "unit", "count", "sum", "min", "max", "average"), [
+        key + (count, decimal(total), decimal(low), decimal(high), decimal(total / count))
+        for key, (count, total, low, high) in sorted(totals.daily.items())]
+    yield "categories.csv", ("date", "type", "source", "value", "count", "minutes"), [
+        key + (count, decimal(seconds / 60))
+        for key, (count, seconds) in sorted(totals.categories.items())]
+    yield "workouts.csv", ("start", "end", "activity_type", "source", "duration", "duration_unit"), [
+        (start, end, activity, source, decimal(duration), unit)
+        for _, start, end, activity, source, duration, unit
+        in sorted(totals.workouts, key=lambda row: row[:5])]
+    yield "types.csv", ("type", "records", "first_date", "last_date"), [
+        (kind, *seen) for kind, seen in sorted(totals.types.items())]
+
+
+def create(path, made):
+    """A new file only its owner can read. An existing one is never opened."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    made.append(path)
+    os.fchmod(descriptor, 0o600)
+    return open(descriptor, "w", encoding="utf-8", newline="")
+
+
+def write(out, totals):
+    os.makedirs(out, exist_ok=True)
+    made = []
+    try:
+        for name, header, rows in tables(totals):
+            with create(os.path.join(out, name), made) as handle:
+                writer = csv.writer(handle)
+                writer.writerow(header)
+                writer.writerows([cell(value) for value in row] for row in rows)
+        with create(os.path.join(out, "summary.json"), made) as handle:
+            json.dump({"export_date": totals.export_date,
+                       "records_read": totals.records_read,
+                       "records_skipped": totals.records_skipped,
+                       "workouts_read": totals.workouts_read,
+                       "workouts_skipped": totals.workouts_skipped},
+                      handle, indent=2, sort_keys=True)
+            handle.write("\n")
+    except BaseException:
+        for path in made:  # only what this run made: half a set would look complete
+            os.unlink(path)
+        raise
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="python3 -m health_export",
+                                     description="Summaries from an Apple Health export.")
+    parser.add_argument("export", metavar="EXPORT", help="export.zip or export.xml")
+    parser.add_argument("--out", required=True, metavar="DIR", help="folder for the summaries")
+    args = parser.parse_args(argv)
+    # An XML or decoding error can quote the file, so none of their own messages is printed.
+    try:
+        out = os.path.realpath(args.out)
+        check_destination(out)
+        totals = read(args.export)
+        write(out, totals)
+    except Refused as why:
+        problem = str(why)
+    except ET.ParseError as why:
+        problem = "the file is not well-formed XML (line %d)" % why.position[0]
+    except expat.ExpatError as why:
+        problem = "the file is not well-formed XML (line %d)" % why.lineno
+    except (zipfile.BadZipFile, zlib.error, EOFError):
+        problem = "the zip is damaged"
+    except OSError as why:
+        problem = "%s: %s" % (why.filename or "file error", why.strerror or type(why).__name__)
+    except Exception as why:
+        problem = "the export cannot be read (%s)" % type(why).__name__
+    else:
+        print("wrote %d files to %s: %d records read, %d skipped; %d workouts read, %d skipped" % (
+            len(OUTPUTS), out,
+            totals.records_read, sum(totals.records_skipped.values()),
+            totals.workouts_read, sum(totals.workouts_skipped.values())))
+        return 0
+    print("health_export: " + problem, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

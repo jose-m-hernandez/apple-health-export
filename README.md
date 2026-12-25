@@ -1,12 +1,54 @@
 # apple-health-export
 
-Will turn an Apple Health export from your iPhone into summaries for the Medical domain. No parser
-here yet.
+Turns an Apple Health export from your iPhone into summaries for the Medical domain.
+
+## Use
+
+On the iPhone, open Health, tap your picture, then Export All Health Data. On the Mac, from this
+folder:
+
+    python3 -m health_export ~/Downloads/export.zip --out ~/health-summaries
+
+The input is `export.zip`, or the `export.xml` inside it. The zip is read where it is and never
+unpacked to disk. It needs Python 3.9 or later and nothing else.
+
+## What it writes
+
+| File | One row per | Columns |
+|---|---|---|
+| `daily.csv` | day, type, source and unit, for numbers | date, type, source, unit, count, sum, min, max, average |
+| `categories.csv` | day, type, source and value, for things like sleep and stand hours | date, type, source, value, count, minutes |
+| `workouts.csv` | workout | start, end, activity_type, source, duration, duration_unit |
+| `types.csv` | record type | type, records, first_date, last_date |
+| `summary.json` | the whole run | export date; records and workouts read, and those skipped, by reason |
+
+**Sources are never merged.** A phone and a watch both count steps, so adding their rows together
+counts some steps twice. Units are never mixed either: if a unit changed, you get a row for each.
+
+- The date is the local date written in the record's `startDate`. Nothing is converted to another
+  time zone. A sleep segment that starts before midnight counts, whole, on that day.
+- `sum` is there for every number. For readings such as heart rate, use `average`, `min` and `max`.
+- A record with a bad value or date is counted in `summary.json`, not dropped silently.
+- A record inside a correlation (a blood pressure pair, say) also appears on its own in the
+  export. It is counted once, and the inner copy is listed as skipped.
+- A cell that starts with `=`, `+`, `-` or `@` and is not a number gets a leading `'`, so a
+  spreadsheet does not run it.
+
+Not read: activity ring summaries, clinical records, audiograms, vision prescriptions, workout
+routes, ECG files, and your profile (birth date and so on).
+
+## What it refuses
+
+The files are readable only by you. Nothing is overwritten: if any of the five is already in the
+output folder, the run stops and names it. An output folder inside this repository is refused, and
+so is a file that declares an XML entity.
+
+Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
 
 ## Status
 
-The parser still lives with Medical. It moves here only if the Medical side agrees. Until then this
-repository holds its rules, its ignore list, and one invented export with a test that reads it.
+Written from the export format and tested on invented data only. It has not been run on a real
+export.
 
 ## Rules for the parser (so it stays modular)
 
