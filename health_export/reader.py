@@ -11,6 +11,7 @@ from datetime import datetime
 from itertools import islice
 from operator import eq
 from xml.parsers import expat
+from zoneinfo import ZoneInfo
 
 FOLDER = "apple_health_export"  # the folder inside the zip, the same in every language
 # The attributes this tool reads. A DTD default would give one to a record that has none.
@@ -21,6 +22,7 @@ NUMBER = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?")
 # The model in Apple's device text: "<<HKDevice: 0x1>, name:FAKE, hardware:Watch7,3, software:1>".
 # The whole text is no use as a key: its address changes from record to record.
 HARDWARE = re.compile(r", hardware:([^:]+?)(?:, [A-Za-z ]+:.*)?>?$", re.DOTALL)
+WHEN = "%Y-%m-%d %H:%M:%S %z"
 LIMIT = 1e15
 NO_TYPE = "(no type)"
 
@@ -134,17 +136,9 @@ def xml_stream(path):
 
 def instant(text):
     try:
-        return datetime.strptime(text or "", "%Y-%m-%d %H:%M:%S %z")
+        return datetime.strptime(text or "", WHEN)
     except ValueError:
         raise Skip("bad date")
-
-
-def span(attributes):
-    start = instant(attributes.get("startDate"))
-    end = instant(attributes.get("endDate"))
-    if end < start:
-        raise Skip("bad date")
-    return start, end
 
 
 def number(text):
@@ -171,7 +165,9 @@ def mark(attributes):
 
 
 class Totals:
-    def __init__(self):
+    def __init__(self, zone=None):
+        self.zone = zone  # the time zone whose days are wanted; None takes dates as written
+        self.offsets = Counter()  # UTC offset written in the export -> records and workouts
         self.export_date = None
         self.records_read = 0
         self.records_skipped = Counter()  # (type, reason) -> how many
@@ -186,14 +182,34 @@ class Totals:
         self.marks = {}  # type -> the mark of every record counted
         self.inner = []  # (type, mark, reason) of every record inside a correlation or workout
 
+    def span(self, attributes):
+        start = instant(attributes.get("startDate"))
+        end = instant(attributes.get("endDate"))
+        if end < start:
+            raise Skip("bad date")
+        self.offsets[start.tzname()] += 1
+        return start, end
+
+    def local(self, moment):
+        """The moment in the zone asked for. An export writes every date in the phone's offset at
+        the moment of export, summer and winter alike, so the day as written can be the wrong one.
+
+        Only for a day or a time to show. Python subtracts two times in one zone by the clock on
+        the wall, an hour out across a clock change, so lengths come from the moments as read.
+        """
+        try:
+            return moment.astimezone(self.zone) if self.zone else moment
+        except OverflowError:  # next to the first or last day Python knows
+            raise Skip("bad date")
+
     def record(self, attributes):
         self.records_read += 1
         kind = attributes.get("type")
         try:
             if not kind:
                 raise Skip("no type")
-            start, end = span(attributes)
-            date = start.date().isoformat()  # the local date as written, not converted
+            start, end = self.span(attributes)
+            date = self.local(start).date().isoformat()
             source = attributes.get("sourceName", "")
             device = hardware(attributes)
             unit = attributes.get("unit")
@@ -256,11 +272,14 @@ class Totals:
         try:
             if not activity:
                 raise Skip("no type")
-            start, _ = span(attributes)
+            start, end = self.span(attributes)
             duration = attributes.get("duration")
             if duration is not None:
                 duration = number(duration)
-            self.workouts.append((start, attributes["startDate"], attributes["endDate"], activity,
+            shown = attributes["startDate"], attributes["endDate"]
+            if self.zone:
+                shown = [self.local(moment).strftime(WHEN) for moment in (start, end)]
+            self.workouts.append((start, *shown, activity,
                                   attributes.get("sourceName", ""), hardware(attributes), duration,
                                   attributes.get("durationUnit", "")))
         except Skip as why:
@@ -312,8 +331,15 @@ def in_words(counts):
     return ", ".join("%s: %d" % pair for pair in sorted(counts.items()))
 
 
-def read(path):
-    totals = Totals()
+def time_zone(name):
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError):  # unknown, not a name at all, or a folder of names
+        raise Refused("no such time zone: give a name such as America/New_York")
+
+
+def read(path, zone=None):
+    totals = Totals(zone)
     with xml_stream(path) as stream:
         root, open_tags = None, []
         for event, element in ET.iterparse(CheckedProlog(stream), events=("start", "end")):

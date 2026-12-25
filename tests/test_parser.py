@@ -61,9 +61,9 @@ class CommandTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_command(self, path, out):
+    def run_command(self, path, out, *more):
         return subprocess.run(
-            [sys.executable, "-B", "-m", "health_export", str(path), "--out", str(out)],
+            [sys.executable, "-B", "-m", "health_export", str(path), "--out", str(out), *more],
             cwd=REPOSITORY, capture_output=True, text=True)
 
     def summarise(self, *body):
@@ -335,6 +335,59 @@ class CommandTest(unittest.TestCase):
 
     def test_an_export_of_workouts_alone_is_read(self):
         self.assertEqual(len(self.rows(self.summarise(workout()), "workouts.csv")), 1)
+
+    def test_a_time_zone_puts_a_record_on_the_same_day_whenever_it_was_exported(self):
+        # One winter moment and one workout, as a winter export and a summer export write them.
+        winter = steps(5, start="1970-01-01 23:30:00 -0500"), workout()
+        summer = steps(5, start="1970-01-02 00:30:00 -0400"), workout().replace(
+            "08:00:00 -0800", "12:00:00 -0400").replace("09:00:00 -0800", "13:00:00 -0400")
+        days, rides = [], []
+        for number, body in enumerate((winter, summer)):
+            out = self.folder / ("out%d" % number)
+            done = self.run_command(self.source(export(*body)), out, "--time-zone", "America/New_York")
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertNotIn("warning", done.stdout)
+            days.append([row[0] for row in self.rows(out, "daily.csv")])
+            rides.append([row[:2] for row in self.rows(out, "workouts.csv")])
+            self.assertEqual([row[2:] for row in self.rows(out, "types.csv")], [days[-1] * 2])
+            self.assertEqual(json.loads((out / "summary.json").read_text())["time_zone"],
+                             "America/New_York")
+        self.assertEqual(days, [["1970-01-01"], ["1970-01-01"]])
+        self.assertEqual(rides, [[["1901-01-01 11:00:00 -0500", "1901-01-01 12:00:00 -0500"]]] * 2)
+
+    def test_minutes_are_right_across_a_clock_change(self):
+        # The clocks in New York went back on 25 October 1970: 00:30 to 01:30 was two hours.
+        night = record("HKCategoryTypeIdentifierSleepAnalysis", "FAKEAsleep", unit=None,
+                       start="1970-10-24 23:30:00 -0500", end="1970-10-25 01:30:00 -0500")
+        out = self.folder / "out"
+        self.run_command(self.source(export(night)), out, "--time-zone", "America/New_York")
+        row = self.rows(out, "categories.csv")[0]
+        self.assertEqual((row[0], row[5]), ("1970-10-25", "120"))
+
+    def test_without_a_time_zone_the_dates_are_as_written_and_it_says_so(self):
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(
+            steps(5), steps(5, start="1901-07-01 00:30:00 +0530"), workout())), out)
+        self.assertIn("warning: days follow the UTC offset written in the export", done.stdout)
+        self.assertEqual([row[0] for row in self.rows(out, "daily.csv")], ["1901-01-01", "1901-07-01"])
+        self.assertEqual(self.rows(out, "workouts.csv")[0][:2],
+                         ["1901-01-01 08:00:00 -0800", "1901-01-01 09:00:00 -0800"])
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertIsNone(summary["time_zone"])
+        self.assertEqual(summary["utc_offsets_written"], {"UTC-08:00": 2, "UTC+05:30": 1})
+
+    def test_a_time_zone_that_is_not_one_is_refused(self):
+        out = self.folder / "out"
+        for name in ("FAKE/Zone", "America", "", "../FAKE", "/etc/passwd", "PST8PDT\n"):
+            done = self.run_command(self.source(export(steps(1))), out, "--time-zone", name)
+            self.assert_refused(done, "no such time zone")
+            self.assertFalse(out.exists(), name)
+
+    def test_a_date_that_no_zone_can_hold_is_counted(self):
+        out = self.folder / "out"
+        self.run_command(self.source(export(
+            steps(1), steps(1, start="0001-01-01 00:00:00 +0000"))), out, "--time-zone", "America/New_York")
+        self.assertEqual(json.loads((out / "summary.json").read_text())["records_skipped"], {"bad date": 1})
 
     def test_two_devices_with_one_name_are_kept_apart(self):
         def device(address, model):
