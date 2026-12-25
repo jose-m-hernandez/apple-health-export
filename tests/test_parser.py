@@ -15,6 +15,7 @@ from health_export import __main__ as command, reader
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "invented-export.xml"
+WRITTEN = "Etc/GMT+8"  # UTC-08:00 all year, as most dates here are written
 PHONE = "FAKE Phone of Testy McFixture"
 WATCH = "FAKE Watch of Testy McFixture"
 FILES = ["categories.csv", "daily.csv", "summary.json", "types.csv", "workouts.csv"]
@@ -62,9 +63,10 @@ class CommandTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_command(self, path, out, *more):
+    def run_command(self, path, out, zone=WRITTEN):
         return subprocess.run(
-            [sys.executable, "-B", "-m", "health_export", str(path), "--out", str(out), *more],
+            [sys.executable, "-B", "-m", "health_export", str(path), "--out", str(out),
+             "--time-zone", zone],
             cwd=REPOSITORY, capture_output=True, text=True)
 
     def summarise(self, *body):
@@ -346,9 +348,8 @@ class CommandTest(unittest.TestCase):
         days, rides = [], []
         for number, body in enumerate((winter, summer)):
             out = self.folder / ("out%d" % number)
-            done = self.run_command(self.source(export(*body)), out, "--time-zone", "America/New_York")
+            done = self.run_command(self.source(export(*body)), out, "America/New_York")
             self.assertEqual((done.returncode, done.stderr), (0, ""))
-            self.assertNotIn("warning", done.stdout)
             days.append([row[0] for row in self.rows(out, "daily.csv")])
             rides.append([row[:2] for row in self.rows(out, "workouts.csv")])
             self.assertEqual([row[2:] for row in self.rows(out, "types.csv")], [days[-1] * 2])
@@ -362,33 +363,37 @@ class CommandTest(unittest.TestCase):
         night = record("HKCategoryTypeIdentifierSleepAnalysis", "FAKEAsleep", unit=None,
                        start="1970-10-24 23:30:00 -0500", end="1970-10-25 01:30:00 -0500")
         out = self.folder / "out"
-        self.run_command(self.source(export(night)), out, "--time-zone", "America/New_York")
+        self.run_command(self.source(export(night)), out, "America/New_York")
         row = self.rows(out, "categories.csv")[0]
         self.assertEqual((row[0], row[5]), ("1970-10-25", "120"))
 
-    def test_without_a_time_zone_the_dates_are_as_written_and_it_says_so(self):
+    def test_a_run_with_no_time_zone_stops_and_says_what_to_type(self):
         out = self.folder / "out"
-        done = self.run_command(self.source(export(
-            steps(5), steps(5, start="1901-07-01 00:30:00 +0530"), workout())), out)
-        self.assertIn("warning: days follow the UTC offset written in the export", done.stdout)
-        self.assertEqual([row[0] for row in self.rows(out, "daily.csv")], ["1901-01-01", "1901-07-01"])
-        self.assertEqual(self.rows(out, "workouts.csv")[0][:2],
-                         ["1901-01-01 08:00:00 -0800", "1901-01-01 09:00:00 -0800"])
+        done = subprocess.run(
+            [sys.executable, "-B", "-m", "health_export", str(self.source(export(steps(1)))),
+             "--out", str(out)], cwd=REPOSITORY, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("for example --time-zone America/New_York", done.stderr)
+        self.assertIn("usage: python3 -m health_export EXPORT --out DIR --time-zone NAME", done.stderr)
+        self.assertFalse(out.exists())
+
+    def test_the_offsets_written_in_the_export_are_listed(self):
+        out = self.summarise(steps(5), steps(5, start="1901-07-01 00:30:00 +0530"), workout())
         summary = json.loads((out / "summary.json").read_text())
-        self.assertIsNone(summary["time_zone"])
         self.assertEqual(summary["utc_offsets_written"], {"UTC-08:00": 2, "UTC+05:30": 1})
+        self.assertEqual([row[0] for row in self.rows(out, "daily.csv")], ["1901-01-01", "1901-06-30"])
 
     def test_a_time_zone_that_is_not_one_is_refused(self):
         out = self.folder / "out"
         for name in ("FAKE/Zone", "America", "", "../FAKE", "/etc/passwd", "PST8PDT\n"):
-            done = self.run_command(self.source(export(steps(1))), out, "--time-zone", name)
+            done = self.run_command(self.source(export(steps(1))), out, name)
             self.assert_refused(done, "no such time zone")
             self.assertFalse(out.exists(), name)
 
     def test_a_date_that_no_zone_can_hold_is_counted(self):
         out = self.folder / "out"
         self.run_command(self.source(export(
-            steps(1), steps(1, start="0001-01-01 00:00:00 +0000"))), out, "--time-zone", "America/New_York")
+            steps(1), steps(1, start="0001-01-01 00:00:00 +0000"))), out, "America/New_York")
         self.assertEqual(json.loads((out / "summary.json").read_text())["records_skipped"], {"bad date": 1})
 
     def test_two_devices_with_one_name_are_kept_apart(self):
@@ -480,7 +485,7 @@ class CommandTest(unittest.TestCase):
         out = self.folder / "out"
         out.mkdir()
         (out / "types.csv").write_text("FAKE earlier run\n")
-        totals = reader.read(str(self.source(export(steps(1)))))
+        totals = reader.read(str(self.source(export(steps(1)))), reader.time_zone(WRITTEN))
         with self.assertRaises(FileExistsError):
             command.write(str(out), totals)  # past the early check, as a second run would be
         self.assertEqual([path.name for path in out.iterdir()], ["types.csv"])
@@ -499,7 +504,8 @@ class CommandTest(unittest.TestCase):
                 "sys.exit(command.main(sys.argv[2:]))\n")
         source, out = self.source(export(steps(1))), self.folder / "out"
         for name in ("SIGTERM", "SIGHUP", "SIGINT"):
-            done = subprocess.run([sys.executable, "-B", "-c", code, name, str(source), "--out", str(out)],
+            done = subprocess.run([sys.executable, "-B", "-c", code, name, str(source), "--out", str(out),
+                                   "--time-zone", WRITTEN],
                                   cwd=REPOSITORY, capture_output=True, text=True)
             self.assert_refused(done, "stopped before it finished")
             self.assertNotIn("Traceback", done.stderr)
@@ -508,7 +514,7 @@ class CommandTest(unittest.TestCase):
     def test_the_readme_matches_the_output(self):
         readme = (REPOSITORY / "README.md").read_text(encoding="utf-8")
         out = self.folder / "out"
-        done = self.run_command(FIXTURE, out, "--time-zone", "UTC")
+        done = self.run_command(FIXTURE, out, "UTC")
         for name in FILES[:2] + FILES[3:]:
             header = (out / name).read_text(encoding="utf-8").splitlines()[0]
             self.assertIn("| %s |" % header.replace(",", ", "), readme, name)

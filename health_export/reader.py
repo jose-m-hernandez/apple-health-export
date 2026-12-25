@@ -165,8 +165,8 @@ def mark(attributes):
 
 
 class Totals:
-    def __init__(self, zone=None):
-        self.zone = zone  # the time zone whose days are wanted; None takes dates as written
+    def __init__(self, zone):
+        self.zone = zone  # the time zone whose days are wanted
         self.offsets = Counter()  # UTC offset written in the export -> records and workouts
         self.export_date = None
         self.records_read = 0
@@ -198,7 +198,7 @@ class Totals:
         the wall, an hour out across a clock change, so lengths come from the moments as read.
         """
         try:
-            return moment.astimezone(self.zone) if self.zone else moment
+            return moment.astimezone(self.zone)
         except OverflowError:  # next to the first or last day Python knows
             raise Skip("bad date")
 
@@ -276,9 +276,7 @@ class Totals:
             duration = attributes.get("duration")
             if duration is not None:
                 duration = number(duration)
-            shown = attributes["startDate"], attributes["endDate"]
-            if self.zone:
-                shown = [self.local(moment).strftime(WHEN) for moment in (start, end)]
+            shown = [self.local(moment).strftime(WHEN) for moment in (start, end)]
             self.workouts.append((start, *shown, activity,
                                   attributes.get("sourceName", ""), hardware(attributes), duration,
                                   attributes.get("durationUnit", "")))
@@ -340,7 +338,7 @@ def time_zone(name):
         raise Refused("no such time zone: give a name such as America/New_York")
 
 
-def read(path, zone=None):
+def read(path, zone):
     totals = Totals(zone)
     with xml_stream(path) as stream:
         root, open_tags = None, []

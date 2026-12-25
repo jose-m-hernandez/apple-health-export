@@ -40,7 +40,7 @@ The output folder is made for you. Use a new one for each run, because nothing i
 - **The file:** the zip, under any name, or the XML file inside it. An iPhone names that file in its
   own language, such as `exportar.xml`. If your browser unzipped the download, give the `export.xml`
   in the `apple_health_export` folder, not the folder. The zip is never unpacked to disk.
-- **The time zone:** leave it out and you get a warning, and some records can be on the wrong day.
+- **The time zone:** always needed, because without it some records would land on the wrong day.
   [Days and time zones](#days-and-time-zones) says why. On a Mac, `readlink /etc/localtime` ends with
   the name of yours.
 
@@ -79,13 +79,13 @@ An iPhone writes every date in the export in its own UTC offset at the moment of
 made in July writes January's records with July's offset, an hour out, so whatever happened after
 23:00 in January is written as the next day. An export made while travelling is further out.
 
-With `--time-zone`, each moment is put back on the calendar of that place, clock changes included.
+So the tool asks for `--time-zone` on every run, and stops without it. Each moment is put back on the
+calendar of that place, clock changes included.
 The same history then gives the same days whenever it was exported. Workout times are shown in that
 zone too.
 
 - It is one zone for the whole export. Days spent elsewhere are still counted by the zone you give.
-- Without it, dates are used as written, the run prints a warning, and `utc_offsets_written` in
-  `summary.json` lists the offsets it found.
+- `utc_offsets_written` in `summary.json` lists the offsets the export was written in.
 - A record that crosses midnight counts, whole, on the day it starts. That includes sleep.
 
 ## Check the run
@@ -135,6 +135,7 @@ is written last, so a folder without it is from a run that was cut off.
 | `that is a folder` | give the zip, or the XML file in the folder |
 | `not overwriting` | give a new folder to `--out` |
 | `the output folder is inside this repository` | give one somewhere else, so no health data is committed |
+| `add --time-zone` | add it with the name of your zone, such as `--time-zone America/New_York` |
 | `no such time zone` | use a name such as `America/New_York` |
 | `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
 | `the zip is damaged` | send it from the iPhone again |
@@ -164,7 +165,7 @@ records (344 MB of XML) used about 75 MB of memory; more days, types and sources
 - One command-line entry point.
 - Python, standard library only.
 - No import from any harness repository.
-- The caller passes the input path and the output path; the tool assumes neither.
+- The caller passes the input path, the output path and the time zone; the tool assumes none of them.
 - It sends nothing anywhere.
 
 ## Data

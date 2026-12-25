@@ -88,7 +88,7 @@ def write(out, totals):
                 writer.writerows([cell(value) for value in row] for row in rows)
         with create(os.path.join(out, "summary.json"), made) as handle:
             json.dump({"export_date": totals.export_date,
-                       "time_zone": str(totals.zone) if totals.zone else None,
+                       "time_zone": str(totals.zone),
                        "utc_offsets_written": totals.offsets,
                        "records_read": totals.records_read,
                        "records_repeated": totals.repeats,
@@ -120,19 +120,22 @@ def stop_like_ctrl_c():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m health_export",
+                                     usage="%(prog)s EXPORT --out DIR --time-zone NAME",
                                      description="Summaries from an Apple Health export.")
     parser.add_argument("export", metavar="EXPORT", help="export.zip or export.xml")
     parser.add_argument("--out", required=True, metavar="DIR", help="folder for the summaries")
-    parser.add_argument("--time-zone", metavar="NAME", help="where you live, such as "
-                        "America/New_York; without it, days follow the offset in the export")
+    parser.add_argument("--time-zone", metavar="NAME",
+                        help="the time zone where you live, such as America/New_York")
     args = parser.parse_args(argv)
+    if args.time_zone is None:  # not required=True: argparse's own message gives no example
+        parser.error("add --time-zone and the name of the time zone where you live, for example "
+                     "--time-zone America/New_York. Without it, records can land on the wrong day")
     # An XML or decoding error can quote the file, so none of their own messages is printed.
     try:
         stop_like_ctrl_c()
         out = os.path.realpath(args.out)
         check_destination(out)
-        zone = None if args.time_zone is None else time_zone(args.time_zone)
-        totals = read(args.export, zone)
+        totals = read(args.export, time_zone(args.time_zone))
         refuse_an_empty_result(totals)
         write(out, totals)
     except Refused as why:
@@ -158,9 +161,7 @@ def main(argv=None):
         if totals.repeats:
             print("warning: %d records repeat another record exactly, and every copy is in the "
                   "totals; summary.json lists their types" % sum(totals.repeats.values()))
-        if not totals.zone:
-            print("warning: days follow the UTC offset written in the export, which is the phone's "
-                  "at the moment of export; give --time-zone for the days where you live")
+
         return 0
     print("health_export: " + problem, file=sys.stderr)
     return 1
