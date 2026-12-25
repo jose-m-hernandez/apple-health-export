@@ -1,5 +1,6 @@
 """The command, run as a user runs it, on invented exports written into a temporary folder."""
 
+import codecs
 import csv
 import json
 import shutil
@@ -76,7 +77,7 @@ class CommandTest(unittest.TestCase):
         return out
 
     def rows(self, out, name):
-        with open(out / name, encoding="utf-8", newline="") as handle:
+        with open(out / name, encoding="utf-8-sig", newline="") as handle:
             return list(csv.reader(handle))[1:]
 
     def assert_refused(self, done, words):
@@ -93,6 +94,16 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in out.iterdir()), FILES)
         for path in out.iterdir():
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+
+    def test_each_table_starts_with_one_byte_order_mark_and_the_json_with_none(self):
+        name = "FAKE Tel\u00e9fono de Testy"
+        out = self.summarise(steps(5, source=name))
+        for table in ("daily.csv", "categories.csv", "workouts.csv", "types.csv"):
+            written = (out / table).read_bytes()
+            self.assertTrue(written.startswith(codecs.BOM_UTF8), table)
+            self.assertEqual(written.count(codecs.BOM_UTF8), 1, table)
+        self.assertFalse((out / "summary.json").read_bytes().startswith(codecs.BOM_UTF8))
+        self.assertEqual(self.rows(out, "daily.csv")[0][2], name)
 
     def test_a_unit_change_is_two_rows(self):
         out = self.summarise(mass(100, "lb"), mass(45, "kg"))
@@ -516,12 +527,12 @@ class CommandTest(unittest.TestCase):
         out = self.folder / "out"
         done = self.run_command(FIXTURE, out, "UTC")
         for name in FILES[:2] + FILES[3:]:
-            header = (out / name).read_text(encoding="utf-8").splitlines()[0]
+            header = (out / name).read_text(encoding="utf-8-sig").splitlines()[0]
             self.assertIn("| %s |" % header.replace(",", ", "), readme, name)
         for field in json.loads((out / "summary.json").read_text()):
             self.assertIn("`%s`" % field, readme)
         self.assertIn(done.stdout.strip().partition(": ")[2], readme)
-        for line in (out / "daily.csv").read_text(encoding="utf-8").splitlines()[:2]:
+        for line in (out / "daily.csv").read_text(encoding="utf-8-sig").splitlines()[:2]:
             self.assertIn("    " + line + "\n", readme)
 
     def test_output_inside_the_repository_is_refused(self):
