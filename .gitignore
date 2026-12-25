@@ -6,8 +6,19 @@ apple_health_export*/
 out/
 *.csv
 summary.json
+preview.md
 __pycache__/
 
 # Invented fixtures only: one fixture is allowed, by exact name. Every other
 # export or output name stays ignored above, including inside tests/fixtures/.
 !tests/fixtures/invented-export.xml
+
+# Local agent tooling, except the links to the one skill in skills/.
+.claude/*
+!.claude/skills
+.claude/skills/*
+!.claude/skills/apple-health-export
+.codex/*
+!.codex/skills
+.codex/skills/*
+!.codex/skills/apple-health-export

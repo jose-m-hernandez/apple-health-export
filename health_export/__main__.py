@@ -1,4 +1,7 @@
-"""The command line: check where the output goes, read the export, write the files."""
+"""The command line: check where the output goes, read the export, write the files.
+
+"preview" as the first word writes a short Markdown preview of the files an earlier run wrote.
+"""
 
 import argparse
 import csv
@@ -13,6 +16,7 @@ import zlib
 from pathlib import Path
 from xml.parsers import expat
 
+from .preview import build
 from .reader import (Refused, by_reason, in_words, malformed, read, refuse_an_empty_result,
                      time_zone)
 
@@ -21,11 +25,15 @@ OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "summary.
 NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
 
 
-def check_destination(out):
-    path = Path(out)
+def refuse_inside_the_repository(path, what):
     # samefile, not a string match: the Mac's disk ignores case.
     if any(part.exists() and os.path.samefile(part, REPOSITORY) for part in (path, *path.parents)):
-        raise Refused("the output folder is inside this repository")
+        raise Refused("the output %s is inside this repository" % what)
+
+
+def check_destination(out):
+    path = Path(out)
+    refuse_inside_the_repository(path, "folder")
     if path.exists() and not path.is_dir():
         raise Refused("the output folder is a file")
     there = [name for name in OUTPUTS if os.path.lexists(path / name)]
@@ -118,10 +126,49 @@ def stop_like_ctrl_c():
             signal.signal(number, stopped)
 
 
+def preview(argv):
+    parser = argparse.ArgumentParser(prog="python3 -m health_export preview",
+                                     usage="%(prog)s SUMMARIES --out FILE",
+                                     description="A short Markdown preview of a run's summaries.")
+    parser.add_argument("summaries", metavar="SUMMARIES", help="the folder an earlier run wrote")
+    parser.add_argument("--out", required=True, metavar="FILE", help="the Markdown file to write")
+    args = parser.parse_args(argv)
+    try:
+        out = Path(os.path.realpath(args.out))
+        refuse_inside_the_repository(out, "file")
+        if os.path.lexists(args.out):
+            raise Refused("not overwriting: %s" % args.out)
+        words = build(args.summaries)
+        made = []
+        try:
+            with create(out, made) as handle:
+                handle.write(words)
+        except BaseException:
+            for path in made:
+                os.unlink(path)
+            raise
+    except Refused as why:
+        problem = str(why)
+    except OSError as why:
+        problem = "%s: %s" % (why.filename or "file error", why.strerror or type(why).__name__)
+    except Exception as why:  # its own message can quote a cell
+        problem = "the summaries cannot be read (%s)" % type(why).__name__
+    else:
+        print("wrote %s" % out)
+        return 0
+    print("health_export: " + problem, file=sys.stderr)
+    return 1
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["preview"]:
+        return preview(argv[1:])
     parser = argparse.ArgumentParser(prog="python3 -m health_export",
                                      usage="%(prog)s EXPORT --out DIR --time-zone NAME",
-                                     description="Summaries from an Apple Health export.")
+                                     description="Summaries from an Apple Health export.",
+                                     epilog="Then: python3 -m health_export preview DIR --out FILE "
+                                            "writes a short Markdown preview of them.")
     parser.add_argument("export", metavar="EXPORT", help="export.zip or export.xml")
     parser.add_argument("--out", required=True, metavar="DIR", help="folder for the summaries")
     parser.add_argument("--time-zone", metavar="NAME",

@@ -6,6 +6,10 @@ sends nothing anywhere.
 
 It has been tested on invented data only, never on a real export. See [Status](#status).
 
+- **To have an AI agent guide you** from the iPhone to first results, open it in this folder and ask
+  it to follow [the skill](skills/apple-health-export/SKILL.md).
+- **To see how the data is read and structured, and why,** read [METHOD.md](METHOD.md).
+
 ## Use
 
 You need Python 3.9 or later (`python3 --version`) and nothing else.
@@ -44,6 +48,12 @@ The output folder is made for you. Use a new one for each run, because nothing i
   [Days and time zones](#days-and-time-zones) says why. On a Mac, `readlink /etc/localtime` ends with
   the name of yours.
 
+**5. Get a short preview**, in Markdown, of what the files hold:
+
+    python3 -m health_export preview ~/health-summaries --out ~/health-summaries/preview.md
+
+[Here is one made from invented data](docs/example-preview.md).
+
 ## What it writes
 
 | File | One row per | Columns |
@@ -72,6 +82,19 @@ How to read the numbers:
 - **Long numbers are rounded** to 12 significant digits.
 - A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
   leading `'`, so a spreadsheet does not run it.
+
+## The preview
+
+`preview` reads the five files and nothing else, and writes one Markdown file: whether anything is
+missing, what kinds of record there are, the last seven days of the everyday ones, sleep and the
+latest workouts.
+
+- It shows one source for each kind, the one with the most of those days, and says how many it left
+  out. It never adds sources together.
+- It shows `%` values as percentages and rounds the numbers. A day with no row says `none`.
+- It stops if the files don't add up to what `summary.json` says was read, because then they are not
+  from one run.
+- It names every kind of record in the export, so look before you share it.
 
 ## Days and time zones
 
@@ -133,14 +156,16 @@ is written last, so a folder without it is from a run that was cut off.
 | Message | What to do |
 |---|---|
 | `that is a folder` | give the zip, or the XML file in the folder |
-| `not overwriting` | give a new folder to `--out` |
-| `the output folder is inside this repository` | give one somewhere else, so no health data is committed |
+| `not overwriting` | give a new folder to `--out`, or a new file for `preview` |
+| `the output folder is inside this repository`, `the output file is inside this repository` | give one somewhere else, so no health data is committed |
 | `add --time-zone` | add it with the name of your zone, such as `--time-zone America/New_York` |
 | `no such time zone` | use a name such as `America/New_York` |
 | `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
 | `the zip is damaged` | send it from the iPhone again |
 | `the zip holds more than one export` | give the XML file you want |
 | `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |
+| `no summary.json there` | give `preview` the folder that a finished run wrote |
+| `not from one run`, `not a table this tool wrote`, `the summaries cannot be read` | the files were changed or mixed: run the parser again into a new folder |
 
 It also refuses an export that could hide or change a number:
 
@@ -162,7 +187,7 @@ records (344 MB of XML) used about 75 MB of memory; more days, types and sources
 
 ## Rules for the parser (so it stays modular)
 
-- One command-line entry point.
+- One command-line entry point. `preview` is part of it.
 - Python, standard library only.
 - No import from any harness repository.
 - The caller passes the input path, the output path and the time zone; the tool assumes none of them.
@@ -171,7 +196,7 @@ records (344 MB of XML) used about 75 MB of memory; more days, types and sources
 ## Data
 
 Never put a real export or a summary in this folder, not even to try it. See `AGENTS.md`. The file
-in `tests/fixtures/` is invented.
+in `tests/fixtures/` is invented, and so is the export that `tests/invented_export.py` writes.
 
 ## Test
 
