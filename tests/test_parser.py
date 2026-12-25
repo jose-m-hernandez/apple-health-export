@@ -537,6 +537,22 @@ class CommandTest(unittest.TestCase):
         for line in (out / "daily.csv").read_text(encoding="utf-8-sig").splitlines()[:2]:
             self.assertIn("    " + line + "\n", tables)
 
+    def test_the_agent_page_matches_the_output(self):
+        page = (REPOSITORY / "docs" / "agent-getting-started.md").read_text(encoding="utf-8")
+        out = self.folder / "out"
+        done = self.run_command(FIXTURE, out, "UTC")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for name in FILES[:2] + FILES[3:]:
+            header = (out / name).read_text(encoding="utf-8-sig").splitlines()[0].split(",")
+            section = page.split("### `%s`" % name)[1].split("\n### ")[0]
+            columns = [cell.strip(" `") for line in section.splitlines() if line.startswith("| `")
+                       for cell in line.split("|")[1].split(",")]
+            self.assertEqual(columns, header, name)
+        section = page.split("### `summary.json`")[1].split("\n### ")[0]
+        block = section.split("```json\n")[1].split("```")[0]
+        self.assertEqual(sorted(json.loads(block)),
+                         sorted(json.loads((out / "summary.json").read_text())))
+
     def test_output_inside_the_repository_is_refused(self):
         inside = REPOSITORY / "made-by-the-test"
         self.addCleanup(shutil.rmtree, inside, True)

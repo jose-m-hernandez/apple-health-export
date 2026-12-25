@@ -10,7 +10,7 @@ A run writes five files.
 | `types.csv` | record type | type, records, first_date, last_date |
 | `summary.json` | the whole run | see [Check a run](checking.md) |
 
-The start of `daily.csv` from the invented example in [the README](../README.md):
+The start of `daily.csv` from the invented three-record example used in the README's [Try it](../README.md#try-it-on-invented-data):
 
     date,type,source,unit,count,sum,min,max,average,device
     1901-01-01,HKQuantityTypeIdentifierStepCount,FAKE Phone of Testy McFixture,count,1,111,111,111,111,

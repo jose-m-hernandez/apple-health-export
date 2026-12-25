@@ -22,6 +22,9 @@ The output folder is made for you. Use a new one for each run, because nothing i
 
 [What the preview shows](preview.md).
 
+**The files are yours now.** Sending any of them to an AI model for analysis is your choice. An agent
+or chat app that reads one sends what it reads to its model's provider.
+
 Before you trust a table, [check the run](checking.md). If it stops, see
 [When it stops](when-it-stops.md).
 

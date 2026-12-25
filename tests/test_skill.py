@@ -19,6 +19,7 @@ PAGES = ["checking", "days-and-time-zones", "developing", "export-from-iphone", 
          "when-it-stops"]
 WRITTEN = [SOURCE, LIMITS, REPOSITORY / "METHOD.md", REPOSITORY / "README.md", REPOSITORY / "AGENTS.md"]
 WRITTEN += [REPOSITORY / "docs" / (name + ".md") for name in PAGES]
+WRITTEN.append(REPOSITORY / "docs" / "agent-getting-started.md")
 
 
 class SkillTest(unittest.TestCase):

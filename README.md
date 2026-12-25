@@ -4,7 +4,12 @@ Turns the export from your iPhone's Health app into a few small tables: totals p
 workouts, and a list of what the export holds. It is for anyone who wants to read, chart or build on
 their own health data, alone or with an AI agent. It is not medical advice.
 
-The parser runs on your own computer and sends nothing anywhere.
+## Your data, your choice
+
+The parser runs on your own computer and sends nothing anywhere. Once your data is extracted, it is
+in your hands, and your agent's if you use one. **Sending any of it to an AI model for analysis is
+your choice**, and you can use the tables and the preview without one. An agent or chat app that
+reads a file sends what it reads to its model's provider, so decide before it reads.
 
 ```mermaid
 flowchart TD
@@ -14,16 +19,16 @@ flowchart TD
     tables --> preview["preview.md<br/>a short summary"]
     tables --> you["You: read, chart, build"]
     preview --> you
-    tables -.->|only if you say yes| agent["AI agent<br/>what it reads goes to its provider"]
-    preview -.-> agent
+    tables -.->|your choice| agent["AI agent or chat app<br/>what it reads goes to its provider"]
+    preview -.->|your choice| agent
 ```
 
 ## Before you export
 
 The export holds everything in your Health app, with your birth date and, where you have them,
 workout routes, ECGs and clinical records. **Choose where it will go before you move it.** A cloud
-drive or a synced folder puts a copy with that company. An AI agent sends what it reads to its
-provider. Never put a real export, or anything made from it, in this repository's folder.
+drive or a synced folder puts a copy with that company. Never put a real export, or anything made
+from it, in this repository's folder.
 
 ## Try it on invented data
 
@@ -43,7 +48,9 @@ Nothing is overwritten, so to run it again, use a new folder.
 ## Use it on your own export
 
 - **With an AI agent** that can run commands on your computer: open it in this folder and ask it to
-  follow [the skill](skills/apple-health-export/SKILL.md). It asks before it reads your data.
+  follow [the skill](skills/apple-health-export/SKILL.md). The skill tells it to ask before it reads
+  your data. [The agent's page](docs/agent-getting-started.md) has the setup, the rules for private
+  data and the shape of every file.
 - **By hand:** [export from the iPhone](docs/export-from-iphone.md), then
   [run the parser](docs/run.md).
 
