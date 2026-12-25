@@ -1,0 +1,12 @@
+# Export files and outputs never go in this repository.
+export.zip
+export.xml
+export_cda.xml
+apple_health_export/
+out/
+*.csv
+__pycache__/
+
+# Invented fixtures only: one fixture is allowed, by exact name. Every other
+# export or output name stays ignored above, including inside tests/fixtures/.
+!tests/fixtures/invented-export.xml

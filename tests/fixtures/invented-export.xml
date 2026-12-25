@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- INVENTED fixture in the shape of a HealthKit export. No value here came from a person or a device. -->
+<HealthData locale="en_US">
+ <ExportDate value="1901-01-04 00:00:00 +0000"/>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1900-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="FAKE Phone of Testy McFixture" unit="count" creationDate="1901-01-01 09:00:00 +0000" startDate="1901-01-01 08:00:00 +0000" endDate="1901-01-01 09:00:00 +0000" value="111"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="FAKE Watch of Testy McFixture" unit="count/min" creationDate="1901-01-02 08:00:00 +0000" startDate="1901-01-02 08:00:00 +0000" endDate="1901-01-02 08:00:00 +0000" value="1"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="FAKE Scale of Testy McFixture" unit="lb" creationDate="1901-01-03 07:00:00 +0000" startDate="1901-01-03 07:00:00 +0000" endDate="1901-01-03 07:00:00 +0000" value="9999"/>
+</HealthData>
