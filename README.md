@@ -89,8 +89,8 @@ How to read the numbers:
 missing, what kinds of record there are, the last seven days of the everyday ones, sleep and the
 latest workouts.
 
-- It shows one source for each kind, the one with the most of those days, and says how many it left
-  out. It never adds sources together.
+- It shows one source for each kind, the one with the most of those days, and names the others. It
+  never adds sources together.
 - It shows `%` values as percentages and rounds the numbers. A day with no row says `none`.
 - It stops if the files don't add up to what `summary.json` says was read, because then they are not
   from one run.
@@ -98,7 +98,8 @@ latest workouts.
 
 ## Days and time zones
 
-An iPhone writes every date in the export in its own UTC offset at the moment of export. An export
+By two separate accounts of real exports, an iPhone writes every date in its own UTC offset at the
+moment of export. Apple doesn't document it. An export
 made in July writes January's records with July's offset, an hour out, so whatever happened after
 23:00 in January is written as the next day. An export made while travelling is further out.
 
@@ -161,6 +162,8 @@ is written last, so a folder without it is from a run that was cut off.
 | `add --time-zone` | add it with the name of your zone, such as `--time-zone America/New_York` |
 | `no such time zone` | use a name such as `America/New_York` |
 | `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
+| `the zip holds no export.xml`, `not a Health export` | that is another file, or the clinical copy that ends in `_cda.xml`: give the zip from the Health app |
+| `the file is not well-formed XML` | the file is cut off or was changed: send it from the iPhone again |
 | `the zip is damaged` | send it from the iPhone again |
 | `the zip holds more than one export` | give the XML file you want |
 | `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |

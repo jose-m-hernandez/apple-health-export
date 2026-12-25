@@ -64,7 +64,7 @@ class PreviewTest(unittest.TestCase):
                              steps(70, start=on(2), source=WATCH))
         self.assertIn("| 1901-01-01 | 500 |", words)
         self.assertIn("| 1901-01-02 | 600 |", words)
-        self.assertIn("from %s (1 other source or unit left out, never added in)" % PHONE, words)
+        self.assertIn("from %s. Left out, never added in: %s, count." % (PHONE, WATCH), words)
         self.assertIn("600 from %s, 70 from %s" % (PHONE, WATCH), words)
         self.assertIn("not above 670, which is all of them together", words)
         self.assertEqual(words.count("670"), 1)
@@ -106,6 +106,12 @@ class PreviewTest(unittest.TestCase):
         self.assertLess(words.index("Is anything missing?"), words.index("What it holds"))
         for word in ("not medical advice", "invented data only"):
             self.assertIn(word, words)
+
+    def test_every_kind_of_record_is_named(self):
+        words = self.preview(*(record("HKQuantityTypeIdentifierFAKE%s" % letter, 5)
+                               for letter in "ABCDEFGHIJKL"))
+        self.assertIn("| FAKEJ | 1 |", words)
+        self.assertIn("Also, in `types.csv`: FAKEK, FAKEL.", words)
 
     def test_two_utc_offsets_are_pointed_out(self):
         words = self.preview(steps(5), steps(6, start="1901-01-01 08:00:00 +0000"))

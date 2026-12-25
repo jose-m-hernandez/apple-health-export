@@ -38,7 +38,7 @@ The day of the export is left out where there is an earlier one, because it is o
 | 1901-03-09 | 5,555 | 1.11 | 31 | 19% | none |
 | 1901-03-10 | 1,111 | 1.11 | 32 | 20% | none |
 
-- Steps: the day's total from FAKE Phone of Testy McFixture (FAKEPhone1,1) (1 other source or unit left out, never added in).
+- Steps: the day's total from FAKE Phone of Testy McFixture (FAKEPhone1,1). Left out, never added in: FAKE Watch of Testy McFixture (FAKEWatch2,2), count.
 - Walking and running: the day's total from FAKE Watch of Testy McFixture (FAKEWatch2,2).
 - Heart rate: the day's average from FAKE Watch of Testy McFixture (FAKEWatch2,2).
 - Blood oxygen: the day's average from FAKE Watch of Testy McFixture (FAKEWatch2,2).
@@ -56,7 +56,7 @@ The day of the export is left out where there is an earlier one, because it is o
 | 1901-03-09 | 2 h 00 min | 1 h 11 min | 4 h 11 min | 11 min |
 | 1901-03-10 | 2 h 00 min | 1 h 11 min | 4 h 11 min | 11 min |
 
-- From FAKE Watch of Testy McFixture (FAKEWatch2,2) (1 other source or unit left out, never added in).
+- From FAKE Watch of Testy McFixture (FAKEWatch2,2). Left out, never added in: FAKE Phone of Testy McFixture (FAKEPhone1,1).
 - One night is split over two days here: what began before midnight is on the first.
 
 ## Workouts

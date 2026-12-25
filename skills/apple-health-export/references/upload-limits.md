@@ -1,6 +1,6 @@
 # Uploading the export to a chat app or a cloud agent
 
-Read this only if the person chose route C or D. The limits are what each help page said on
+Read this only if the person chose or asked about route C or D. The limits are what each help page said on
 2026-12-25. They change, so check again before you rely on one.
 
 | App | Limit | Not confirmed |
@@ -14,6 +14,6 @@ Read this only if the person chose route C or D. The limits are what each help p
   [37 MB, and over 900 MB unzipped](https://www.markwk.com/data-analysis-for-apple-health.html). Look at
   the real size, and keep it zipped, because the parser reads the zip as it is.
 - **The code.** The app must be able to run Python and must have this repository's files. If it
-  can't get them, this route doesn't work: go back to route B.
+  can't get them, this route doesn't work: go back to A or B.
 - **Privacy.** How long a provider keeps a file, and whether it trains on it, depends on the
   person's account. Have them check its privacy settings, and don't promise either.

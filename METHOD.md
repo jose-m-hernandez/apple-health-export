@@ -22,9 +22,9 @@ counts what it left out. It never guesses.
    DTD can change or drop a value with no error. The check runs before the parser sees each chunk.
 3. **Stream.** One element is held at a time, and only running totals are kept, because an export can
    be gigabytes.
-4. **Place it on a day.** An iPhone writes every date in its UTC offset at the moment of export, so
-   January's records in a July export are an hour out. Each moment is put back on the calendar of the
-   zone given with `--time-zone`. A record counts, whole, on the day it starts.
+4. **Place it on a day.** By two accounts, an iPhone writes every date in its UTC offset at the moment
+   of export, so January's records in a July export are an hour out. Each moment is put back on the
+   calendar of the zone given with `--time-zone`. A record counts, whole, on the day it starts.
 5. **Sort it into a table.** A number goes to `daily.csv`, and a named state, such as a sleep stage,
    to `categories.csv`. Workouts keep one row each.
 6. **Keep apart what differs.** Rows are split by source, unit and device model. A phone and a watch
@@ -45,12 +45,12 @@ no record was lost on the way. It doesn't show that the parser understood Apple'
 
 [`preview`](docs/example-preview.md) is made from the five files alone, so it can hold nothing they
 don't. For each everyday type it shows one source: the one with the most days in the last stretch.
-The others are counted and left out. Steps, distance and active energy show the day's sum, and heart
+The others are named and left out. Steps, distance and active energy show the day's sum, and heart
 rate, blood oxygen and weight the average, because Apple's documentation calls the first
 [cumulative](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/stepcount)
 and the others
 [discrete](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartrate).
-Any other type is listed with its count and dates, and no figure.
+Sleep is shown by stage. Every other type is only named, with a count and dates for the ten biggest.
 
 ### What is known about Apple's format, and what is not
 
@@ -80,7 +80,7 @@ for career records, and this is how they apply here.
 |---|---|---|
 | Never overwrite. A correction is a new row that points at the old one and says why | CTR `METHOD.md`, rule 1; `docs/record-model.md`, "Append-only with corrections" | A run never replaces a file |
 | Don't force one answer when sources disagree | CTR `METHOD.md`, rule 2 | Sources, units and devices keep their own rows |
-| Point every claim to its source | CTR `METHOD.md`, rule 5 | Every row names its source and device. A figure you quote names its day, source and unit |
+| Point every claim to its source | CTR `METHOD.md`, rule 5 | A row in `daily.csv`, `categories.csv` or `workouts.csv` names its source, and its device where the export does. A figure you quote names its day, source and unit |
 | Keep two clocks: what is true now, and what the record said on a date | CTR `METHOD.md`, rule 4 | One folder a run, so an earlier answer can be looked up |
 | Test before you trust, with a case that must be caught | CTR `METHOD.md`, rule 6 | Invented exports with planted faults |
 | The person's originals are kept and never changed | CTR `docs/specs/storage.md`, section 2 | The zip is only read |
@@ -122,6 +122,7 @@ uses the first. No code here depends on either.
 
 ```text
 health-data/
+    try/                  the trial on invented data
     sources/              each export zip, as it came, never changed
     runs/2026-12-25-01/   the five files and preview.md from one run
     built/                images, dashboards and apps made from a run

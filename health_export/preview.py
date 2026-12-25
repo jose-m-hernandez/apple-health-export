@@ -99,10 +99,11 @@ def named(source, device):
     return "%s (%s)" % (source, text(device)) if device else source
 
 
-def left_out(groups):
-    others = len(groups) - 1
-    return "" if not others else " (%s left out, never added in)" % many(others, "other source or unit",
-                                                                         "other sources or units")
+def left_out(groups, chosen):
+    """The other sources by name, so that an odd name is seen; two units of one source are two."""
+    others = [", ".join(filter(None, (named(key[0], key[-1]), *map(text, key[1:-1]))))
+              for key in sorted(groups) if key != chosen]
+    return "" if not others else ". Left out, never added in: " + some(others)
 
 
 def last_days(dates, export_date, zone):
@@ -192,7 +193,7 @@ def build(folder):
             (plain(kind), format(count, ","), text(first), text(last))
             for kind, count, first, last in kinds[:10]]))
     if len(kinds) > 10:
-        parts.append("And %d more kinds in `types.csv`." % (len(kinds) - 10))
+        parts.append("Also, in `types.csv`: %s." % ", ".join(plain(kind[0]) for kind in kinds[10:]))
 
     check = "Compare a day or two with the Health app."
     dates = {day for groups in (*daily.values(), sleep) for days in groups.values() for day in days}
@@ -246,7 +247,8 @@ def recent(daily, sleep, window):
         columns.append([shown(groups[chosen][day], unit) if day in groups[chosen] else "none"
                         for day in window])
         notes.append("- %s: the day's %s from %s%s." % (
-            label, "total" if column == "sum" else "average", named(source, device), left_out(groups)))
+            label, "total" if column == "sum" else "average", named(source, device),
+            left_out(groups, chosen)))
     if columns:
         parts += [table(head, zip(window, *columns)), "\n".join(notes)]
     if any(days.keys() & inside for days in sleep.values()):
@@ -259,6 +261,6 @@ def recent(daily, sleep, window):
             [(day, *(length(sleep[chosen][day][value]) if value in sleep[chosen].get(day, ()) else "none"
                      for value in found[:8])) for day in window]),
             "- From %s%s.\n- One night is split over two days here: what began before midnight is on "
-            "the first.%s" % (named(*chosen), left_out(sleep), "\n- Time in bed covers the time asleep, "
+            "the first.%s" % (named(*chosen), left_out(sleep, chosen), "\n- Time in bed covers the time asleep, "
                               "so don't add the two." if any("InBed" in value for value in found) else "")]
     return parts

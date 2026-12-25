@@ -52,7 +52,7 @@ directly. This skill doesn't cover that.
 Make a health folder outside this repository; suggest `~/health-data`. A folder that a cloud drive
 syncs would send the export there too. On a Mac, Desktop and Documents may be synced to iCloud, and
 the home folder itself is not. Then run the whole path once, so any problem with Python shows up
-before their data is involved:
+before their data is involved. Skip this if `~/health-data/try` is there from an earlier time.
 
     mkdir -p ~/health-data/sources ~/health-data/built
     python3 --version
@@ -84,8 +84,9 @@ go by what their screen says.
 Don't suggest email: the zip is often too big, and copies stay in both mailboxes.
 
 Copy the zip into `~/health-data/sources/` and never change it. Its name can differ, such as
-`exportar.zip`. If the browser unzipped it, use the XML file in the `apple_health_export` folder,
-whatever its name.
+`exportar.zip`. If an earlier export there has the same name, add the date to the new one's. If the
+browser unzipped it, use the XML file in the `apple_health_export` folder, whatever its name, but not
+the clinical copy, which ends in `_cda.xml`.
 
 ## 4. Run the parser and make the preview
 
@@ -101,12 +102,16 @@ stops") has each message and what to do. Never edit the export to get past a ref
 
 ## 5. Ask who reads it, then check it
 
-The preview and `summary.json` name every kind of record, and some kinds are sensitive. So before you
-open either, give the person the path of `preview.md` and let them choose:
+The preview and the tables name the kinds of record in the export, and some can be sensitive. So
+before you open any of them, tell the person that what you read goes to your provider, and let them
+choose:
 
-- **They open it alone.** Point them to "Is anything missing?" and "Before you rely on it", tell them
-  the traps below that fit, and go to step 7. Ask what they'd like to use, and open only that.
-- **You read it with them.** What you read goes to your provider. Go on here.
+- **They open it alone.** Open the file for them; on a Mac, `open -e` and its path shows it as plain
+  text. Tell them that the parser has been tested on invented data only, that its "Is anything
+  missing?" and "Before you rely on it" come first, and that they shouldn't add two sources together,
+  read a day's sleep as a night, or read "none" as zero. Ask how the Health app check in the last
+  section went. Then go to step 7, ask which kinds of data they'd like to use, and open only those.
+- **You read it with them.** Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:
 
@@ -122,7 +127,8 @@ Always tell them this: **the parser has been tested on invented data only,** so 
 hold something it misreads. Then ask them to compare one day of steps with the Health app. The
 preview's last section gives the day and each source's total. The app merges sources in its own way,
 so expect a total near the largest one or above it, and not above all of them together. If it is far
-outside that, stop relying on the tables and say so. If they can't check now, say the check was not
+outside that, stop relying on the tables and say so. In Health they'll find it under Steps, in the
+view of a single day. If they can't check now, say the check was not
 run, carry on, and put that on anything you build.
 
 These traps change what a number means:
@@ -141,7 +147,7 @@ These traps change what a number means:
 - **A `'` before `=`, `+`, `-` or `@`** at the start of a cell was added for safety in spreadsheets. Take
   it off when you show the cell.
 
-If a figure looks impossible, don't explain it. Give its day and source, and ask them to look at it
+If a figure can't be right, such as a weight of 9,999 lb, don't explain it. Give its day and source, and ask them to look at it
 in the Health app.
 
 ## 6. Tell them what it shows
@@ -168,7 +174,7 @@ start one unasked.
 
 | Kind | Ideas | Reads |
 |---|---|---|
-| **An image** | a year of steps as a calendar of colored squares; a poster of every workout; resting heart rate as one long line | `daily.csv`, `workouts.csv` |
+| **An image** | every day of steps as a calendar of colored squares; a poster of every workout; resting heart rate as one long line | `daily.csv`, `workouts.csv` |
 | **A dashboard** | one page with this month beside the last one, or this week if there is less; sleep stages by day; a list of days with gaps | `daily.csv`, `categories.csv` |
 | **An app** | a journal that puts their notes beside each day; a goal tracker that reads each new run; a page that answers "what was I doing that week?" | all of them |
 
@@ -180,11 +186,12 @@ Whatever they pick:
 - **Read the tables, not the XML.** Put the result, and any script that made it, in
   `~/health-data/built/`, with the run's name in the file name. Never put them in a run folder or this
   repository.
+- **With more than one source, ask which to use,** or show them side by side. Say which is which.
 - **Show the source, the unit and the dates** on it, leave gaps as gaps, and repeat any warning from
   step 5 that covers what it shows.
 - **Give anything that keeps notes or corrections the ledger shape in `METHOD.md`:** add rows, never
   edit them. Nothing else here needs a ledger.
 - **Label no number good or bad,** unless the person sets the goal.
 
-At the end, list where copies of the export now are (the phone's Files app, Downloads, a cloud drive,
-a chat) and offer to help remove the ones they don't want. Delete nothing unless they ask.
+At the end, list where copies now are (the phone's Files app, Downloads, a cloud drive, a chat,
+`~/health-data`) and offer to help remove the ones they don't want. Delete nothing unless they ask.
