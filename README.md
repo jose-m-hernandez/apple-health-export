@@ -1,72 +1,163 @@
 # apple-health-export
 
-Turns an Apple Health export from your iPhone into summaries for the Medical domain.
+Turns the export from the iPhone's Health app into a few small tables: totals per day, sleep and
+other categories, workouts, and a list of what the export holds. It runs on your own computer and
+sends nothing anywhere.
+
+It has been tested on invented data only, never on a real export. See [Status](#status).
 
 ## Use
 
-On the iPhone, open Health, tap your picture, then Export All Health Data. On the Mac, from this
-folder:
+You need Python 3.9 or later (`python3 --version`) and nothing else.
 
-    python3 -m health_export ~/Downloads/export.zip --out ~/health-summaries
+**1. Get this code.** The rest of the commands run from its folder.
 
-The input is `export.zip`, or the `export.xml` inside it. The zip is read where it is and never
-unpacked to disk. It needs Python 3.9 or later and nothing else.
+    git clone https://github.com/jose-m-hernandez/apple-health-export
+    cd apple-health-export
+
+**2. Try it on the invented example.** No health data needed.
+
+    python3 -m health_export tests/fixtures/invented-export.xml --out ~/health-try --time-zone UTC
+
+It prints one line, and `~/health-try` holds five files:
+
+    wrote 5 files to /Users/you/health-try: 3 records read, 0 skipped; 0 workouts read, 0 skipped
+
+The start of `daily.csv` in there:
+
+    date,type,source,unit,count,sum,min,max,average,device
+    1901-01-01,HKQuantityTypeIdentifierStepCount,FAKE Phone of Testy McFixture,count,1,111,111,111,111,
+
+**3. Export from the iPhone.** Open Health, tap your picture, then Export All Health Data. It can
+take several minutes. Send the zip to your computer with AirDrop, or save it to Files.
+
+**4. Run it on your export**, with the time zone where you live:
+
+    python3 -m health_export ~/Downloads/export.zip --out ~/health-summaries --time-zone America/New_York
+
+The output folder is made for you. Use a new one for each run, because nothing is overwritten.
+
+- **The file:** the zip, under any name, or the XML file inside it. An iPhone names that file in its
+  own language, such as `exportar.xml`. If your browser unzipped the download, give the `export.xml`
+  in the `apple_health_export` folder, not the folder. The zip is never unpacked to disk.
+- **The time zone:** leave it out and you get a warning, and some records can be on the wrong day.
+  [Days and time zones](#days-and-time-zones) says why. On a Mac, `readlink /etc/localtime` ends with
+  the name of yours.
 
 ## What it writes
 
 | File | One row per | Columns |
 |---|---|---|
-| `daily.csv` | day, type, source and unit, for numbers | date, type, source, unit, count, sum, min, max, average |
-| `categories.csv` | day, type, source and value, for things like sleep and stand hours | date, type, source, value, count, minutes |
-| `workouts.csv` | workout | start, end, activity_type, source, duration, duration_unit |
+| `daily.csv` | day, type, source, unit and device, for numbers | date, type, source, unit, count, sum, min, max, average, device |
+| `categories.csv` | day, type, source, value and device, for things like sleep and stand hours | date, type, source, value, count, minutes, device |
+| `workouts.csv` | workout | start, end, activity_type, source, duration, duration_unit, device |
 | `types.csv` | record type | type, records, first_date, last_date |
-| `summary.json` | the whole run | export date; records and workouts read, and those skipped, by reason |
+| `summary.json` | the whole run | see [Check the run](#check-the-run) |
 
-**Sources are never merged.** A phone and a watch both count steps, so adding their rows together
-counts some steps twice. Units are never mixed either: if a unit changed, you get a row for each.
+How to read the numbers:
 
-- The date is the local date written in the record's `startDate`. Nothing is converted to another
-  time zone. A sleep segment that starts before midnight counts, whole, on that day.
-- `sum` is there for every number. For readings such as heart rate, use `average`, `min` and `max`.
-- A record with a bad value or date is counted in `summary.json`, not dropped silently.
-- Where a number is wanted (a value that goes into `daily.csv`, or a workout's duration), it must
-  be a plain one such as `72`, `-2.5` or `1.2e+3`, no larger than 1e15 either side of zero.
-  Anything else (`1_000`, a space, digits from another script, `inf`) is a bad value.
-- A record inside a correlation (a blood pressure pair, say) also appears on its own in the
-  export. It is counted once, and the inner copy is listed as skipped. The tool does not check
-  that the copy on its own is there.
-- Only a `Record` or `Workout` directly under `HealthData`, spelled exactly so and in no XML
-  namespace, is read. Any other, in any letter case, is counted as skipped, and the reason says
-  where it was: in a correlation, in a workout, in another element, or at the top level under
-  another spelling.
-- A cell that starts with `=`, `+`, `-` or `@` and is not a number gets a leading `'`, so a
-  spreadsheet does not run it.
+- **`sum`, or `average`:** use `sum` for things that add up, like steps. For readings, like heart
+  rate, use `average`, `min` and `max`. The average is a plain one: each record counts once, however
+  long it lasted.
+- **`%` means a fraction.** Apple writes 97% as `0.97` with the unit `%`, and so do these files.
+  Multiply by 100.
+- **Sources are never merged.** A phone and a watch both count steps, so adding their rows together
+  counts some steps twice. Pick one source.
+- **Units are never mixed.** If a unit changed, you get a row for each. A record with no unit has a
+  row with a blank one.
+- **`device` is the model**, such as `Watch7,3`, where the export gives it. An old and a new watch can
+  have the same name, and their rows stay apart. Two of the same model with the same name can't be
+  told apart, and are added together.
+- **Sleep rows overlap.** Time in bed covers the time asleep, so don't add the two.
+- **Long numbers are rounded** to 12 significant digits.
+- A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
+  leading `'`, so a spreadsheet does not run it.
 
-Not read: activity ring summaries, clinical records, audiograms, vision prescriptions, workout
-routes, ECG files, and your profile (birth date and so on).
+## Days and time zones
 
-## What it refuses
+An iPhone writes every date in the export in its own UTC offset at the moment of export. An export
+made in July writes January's records with July's offset, an hour out, so whatever happened after
+23:00 in January is written as the next day. An export made while travelling is further out.
 
-The files are readable only by you. Nothing is overwritten: if any of the five is already in the
-output folder, the run stops and names it. An output folder inside this repository is refused.
+With `--time-zone`, each moment is put back on the calendar of that place, clock changes included.
+The same history then gives the same days whenever it was exported. Workout times are shown in that
+zone too.
 
-So is an export that:
+- It is one zone for the whole export. Days spent elsewhere are still counted by the zone you give.
+- Without it, dates are used as written, the run prints a warning, and `utc_offsets_written` in
+  `summary.json` lists the offsets it found.
+- A record that crosses midnight counts, whole, on the day it starts. That includes sleep.
 
-- has a top element other than `HealthData`, or one in an XML namespace;
-- declares an XML entity;
-- has a DTD that relies on something outside the file (an outside DTD, or a `%name;` reference),
-  because a reference could then vanish from a value without an error. A file that declares
-  `standalone="yes"` is read, and a reference it cannot resolve is an error;
-- has a DTD that gives a default to `type`, `value`, `unit`, `sourceName`, `startDate`,
-  `endDate`, `duration`, `durationUnit` or `workoutActivityType`;
-- is a zip holding `apple_health_export/export.xml` more than once.
+## Check the run
+
+Nothing is meant to go missing without a trace. Look at `summary.json` before you trust a table:
+
+| Field | What it tells you |
+|---|---|
+| `export_date`, `time_zone`, `utc_offsets_written` | when it was exported, the zone you gave, and the offsets in the file |
+| `records_read`, `workouts_read` | every record and workout in the file, skipped ones included |
+| `records_skipped`, `workouts_skipped` | how many were skipped, by reason |
+| `records_skipped_by_type`, `workouts_skipped_by_type` | the same, for each type |
+| `records_repeated` | records that repeat another one exactly, by type |
+| `not_counted` | everything else in the file, by name and how many |
+
+Reasons for a skip:
+
+- **bad value, no value, bad date, no type:** the record can't be used. A number must be a plain one,
+  such as `72`, `-2.5` or `1.2e+3`, no larger than 1e15 either side of zero. `1_000`, a space, digits
+  from another script and `inf` are bad values. A date is bad if its end is before its start.
+- **repeated inside a correlation, repeated inside a workout:** expected. Apple writes such a record,
+  a blood pressure pair say, a second time on its own, and that one is counted.
+- **the same, "with no copy at the top level":** the other one was not found, so this reading is in
+  no table. Worth a look.
+- **inside another element, or not named exactly `Record` or `Workout`:** not Apple's usual layout.
+
+**Repeated records** are in the totals, every copy. The run warns you, because the total may be too
+high.
+
+**Not read**, and listed in `not_counted` when the export has them:
+
+- a workout's distance, energy, heart rate zones, events and route
+- activity ring summaries
+- metadata, and the single beats behind heart rate variability
+- clinical records, audiograms and vision prescriptions
+- your profile (birth date and so on)
+
+ECG and route files sit beside the XML file in the zip, and are not opened or listed.
+
+## When it stops
+
+It writes nothing unless it can write all five files. They are readable only by you. `summary.json`
+is written last, so a folder without it is from a run that was cut off.
+
+| Message | What to do |
+|---|---|
+| `that is a folder` | give the zip, or the XML file in the folder |
+| `not overwriting` | give a new folder to `--out` |
+| `the output folder is inside this repository` | give one somewhere else, so no health data is committed |
+| `no such time zone` | use a name such as `America/New_York` |
+| `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
+| `the zip is damaged` | send it from the iPhone again |
+| `the zip holds more than one export` | give the XML file you want |
+| `all ... records were skipped` | nothing could be used; the reason is in the message |
+
+It also refuses an export that could hide or change a number:
+
+- a top element other than `HealthData`, or one in an XML namespace
+- an XML entity
+- a DTD that relies on something outside the file (an outside DTD, or a `%name;` reference), because
+  a reference could then vanish from a value without an error. A file that declares
+  `standalone="yes"` is read, and a reference it cannot resolve is an error
+- a DTD that gives a default, even an empty one, to `type`, `value`, `unit`, `sourceName`,
+  `startDate`, `endDate`, `duration`, `durationUnit` or `workoutActivityType`
 
 Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
 
 ## Status
 
 Written from the export format and tested on invented data only. It has not been run on a real
-export.
+export. A published copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented
+records (344 MB of XML) used about 75 MB of memory; more days, types and sources use more.
 
 ## Rules for the parser (so it stays modular)
 

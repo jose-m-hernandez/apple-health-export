@@ -14,6 +14,7 @@ from pathlib import Path
 from health_export import __main__ as command, reader
 
 REPOSITORY = Path(__file__).resolve().parent.parent
+FIXTURE = REPOSITORY / "tests" / "fixtures" / "invented-export.xml"
 PHONE = "FAKE Phone of Testy McFixture"
 WATCH = "FAKE Watch of Testy McFixture"
 FILES = ["categories.csv", "daily.csv", "summary.json", "types.csv", "workouts.csv"]
@@ -502,6 +503,19 @@ class CommandTest(unittest.TestCase):
             self.assert_refused(done, "stopped before it finished")
             self.assertNotIn("Traceback", done.stderr)
             self.assertEqual(list(out.iterdir()), [], name)
+
+    def test_the_readme_matches_the_output(self):
+        readme = (REPOSITORY / "README.md").read_text(encoding="utf-8")
+        out = self.folder / "out"
+        done = self.run_command(FIXTURE, out, "--time-zone", "UTC")
+        for name in FILES[:2] + FILES[3:]:
+            header = (out / name).read_text(encoding="utf-8").splitlines()[0]
+            self.assertIn("| %s |" % header.replace(",", ", "), readme, name)
+        for field in json.loads((out / "summary.json").read_text()):
+            self.assertIn("`%s`" % field, readme)
+        self.assertIn(done.stdout.strip().partition(": ")[2], readme)
+        for line in (out / "daily.csv").read_text(encoding="utf-8").splitlines()[:2]:
+            self.assertIn("    " + line + "\n", readme)
 
     def test_output_inside_the_repository_is_refused(self):
         inside = REPOSITORY / "made-by-the-test"
