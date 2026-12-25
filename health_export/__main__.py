@@ -12,7 +12,7 @@ import zlib
 from pathlib import Path
 from xml.parsers import expat
 
-from .reader import Refused, read
+from .reader import Refused, malformed, read
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "summary.json")
@@ -103,10 +103,8 @@ def main(argv=None):
         write(out, totals)
     except Refused as why:
         problem = str(why)
-    except ET.ParseError as why:
-        problem = "the file is not well-formed XML (line %d)" % why.position[0]
-    except expat.ExpatError as why:
-        problem = "the file is not well-formed XML (line %d)" % why.lineno
+    except (ET.ParseError, expat.ExpatError) as why:
+        problem = malformed(why)
     except (zipfile.BadZipFile, zlib.error, EOFError):
         problem = "the zip is damaged"
     except OSError as why:

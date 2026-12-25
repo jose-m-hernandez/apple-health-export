@@ -166,6 +166,57 @@ class CommandTest(unittest.TestCase):
                              (self.folder / "from-xml" / name).read_bytes(), name)
         self.assertFalse((self.folder / "apple_health_export").exists())
 
+    def zipped(self, *members):
+        path = self.folder / "export.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, text in members:
+                archive.writestr("apple_health_export/" + name, text)
+        return path
+
+    def test_an_export_named_in_another_language_is_read(self):
+        for number, name in enumerate(("exportar.xml", "Export.xml", "exportaci\u00f3n.xml",
+                                       "exportacio\u0301n.xml", "\u5bfc\u51fa.xml")):
+            path = self.zipped(("export_cda.xml", "<ClinicalDocument/>"), (name, export(steps(5))),
+                               (name.replace(".xml", "_cda.xml"), "<ClinicalDocument/>"),
+                               ("workout-routes/route.xml", "<gpx/>"))
+            out = self.folder / ("out%d" % number)
+            done = self.run_command(path, out)
+            self.assertEqual((done.returncode, done.stderr), (0, ""), name)
+            self.assertEqual(self.rows(out, "daily.csv")[0][-5:-3], ["1", "5"])
+
+    def test_a_zip_with_two_exports_or_none_is_refused(self):
+        out = self.folder / "out"
+        two = self.zipped(("export.xml", export(steps(1))), ("exportar.xml", export(steps(9))))
+        self.assert_refused(self.run_command(two, out), "more than one export")
+        none = self.zipped(("export_cda.xml", "<ClinicalDocument/>"))
+        self.assert_refused(self.run_command(none, out), "holds no export.xml")
+        self.assertFalse(out.exists())
+
+    def test_an_unzipped_folder_is_refused_with_what_to_give_instead(self):
+        done = self.run_command(self.folder, self.folder / "out")
+        self.assert_refused(done, "give the export.zip, or the export.xml inside the folder")
+
+    def test_exports_broken_by_ios_16_are_refused_with_what_to_do(self):
+        out = self.folder / "out"
+        start = 'startDate="1901-01-01 08:00:00 -0800"'
+        padding = "<!-- %s -->" % ("FAKE " * 20000)  # past the part the DTD check reads
+        for before in ("", padding):
+            twice = export(steps(1), before, workout("<WorkoutStatistics %s %s/>" % (start, start)))
+            done = self.run_command(self.source(twice), out)
+            self.assert_refused(done, "the same attribute twice")
+            self.assertIn("update the iPhone", done.stderr)
+        # The shape of Apple's broken DTD is not published; this one is invented.
+        broken = export(steps(1), dtd="<!ATTLIST FAKE\n CDATA #IMPLIED\n>")
+        done = self.run_command(self.source(broken), out)
+        self.assert_refused(done, "the DTD at the top of the file is broken")
+        self.assertIn("update the iPhone", done.stderr)
+        self.assertFalse(out.exists())
+
+    def test_a_file_that_is_not_xml_is_not_blamed_on_the_dtd(self):
+        for text in ("", "FAKE", "<!DOCTYPE HealthData [\n<!ELEMENT HealthData ANY>\n"):
+            done = self.run_command(self.source(text), self.folder / "out")
+            self.assert_refused(done, "not well-formed XML")
+
     def test_a_declared_entity_is_refused(self):
         for dtd in ('<!ENTITY fake "FAKEWORD">', '<!ENTITY % fake "FAKEWORD">',
                     '%unknown; <!ENTITY fake "FAKEWORD">'):
@@ -250,7 +301,7 @@ class CommandTest(unittest.TestCase):
             with self.assertWarns(UserWarning):  # zipfile warns about the repeated name
                 archive.writestr("apple_health_export/export.xml", export(steps(900)))
         out = self.folder / "out"
-        self.assert_refused(self.run_command(zipped, out), "more than once")
+        self.assert_refused(self.run_command(zipped, out), "more than one export")
         self.assertFalse(out.exists())
 
     def test_only_a_plain_number_up_to_the_limit_is_counted(self):

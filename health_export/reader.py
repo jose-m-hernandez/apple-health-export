@@ -1,5 +1,6 @@
 """Stream an Apple Health export into per-day totals. Nothing here writes a file."""
 
+import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -8,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from xml.parsers import expat
 
-MEMBER = "apple_health_export/export.xml"
+FOLDER = "apple_health_export"  # the folder inside the zip, the same in every language
 # The attributes this tool reads. A DTD default would give one to a record that has none.
 ATTRIBUTES_USED = frozenset(("type", "value", "unit", "sourceName", "startDate", "endDate",
                              "duration", "durationUnit", "workoutActivityType"))
@@ -19,6 +20,18 @@ LIMIT = 1e15
 
 class Refused(Exception):
     """The input or the output cannot be used. The message never holds a record's value."""
+
+
+def malformed(why):
+    """What to say about XML the parser refused. Its own message can quote the file."""
+    line = why.position[0] if isinstance(why, ET.ParseError) else why.lineno
+    name = expat.ErrorString(why.code)
+    if name == expat.errors.XML_ERROR_DUPLICATE_ATTRIBUTE:
+        return ("an element has the same attribute twice (line %d). iOS 16.0 wrote exports like "
+                "this: update the iPhone and export again" % line)
+    if name == expat.errors.XML_ERROR_NO_MEMORY:
+        return "one piece of the file is too large to read (line %d)" % line
+    return "the file is not well-formed XML (line %d)" % line
 
 
 class Skip(Exception):
@@ -32,10 +45,13 @@ class CheckedProlog:
         self.stream = stream
         self.before_root = True
         self.relies_outside = False
+        self.in_doctype = False
         self.check = expat.ParserCreate()
         # Tokens, not a text search: "<!ENTITY" inside a comment is not a declaration.
         self.check.DefaultHandler = self.token
         self.check.AttlistDeclHandler = self.attribute_declared
+        self.check.StartDoctypeDeclHandler = self.doctype_started
+        self.check.EndDoctypeDeclHandler = self.doctype_ended
         self.check.NotStandaloneHandler = self.not_standalone
         self.check.StartElementHandler = self.root_reached
 
@@ -46,6 +62,12 @@ class CheckedProlog:
     def attribute_declared(self, element, name, kind, default, required):
         if default is not None and name in ATTRIBUTES_USED:  # "" is a default too
             raise Refused("the file's DTD gives %s a default value" % name)
+
+    def doctype_started(self, name, system, public, has_internal):
+        self.in_doctype = True
+
+    def doctype_ended(self):
+        self.in_doctype = False
 
     def not_standalone(self):
         # From here the parser drops a reference it cannot resolve. Refused at the top element,
@@ -61,13 +83,32 @@ class CheckedProlog:
     def read(self, size=-1):
         chunk = self.stream.read(size)
         if self.before_root:
-            self.check.Parse(chunk, not chunk)
+            try:
+                self.check.Parse(chunk, not chunk)
+            except expat.ExpatError as why:
+                if not (self.in_doctype and chunk):
+                    raise
+                raise Refused("the DTD at the top of the file is broken (line %d). Some iOS 16 "
+                              "versions wrote exports like this: update the iPhone and export "
+                              "again" % why.lineno)
         return chunk
+
+
+def is_export(name):
+    """Whether a zip member is the export. An iPhone names it in its own language: exportar.xml.
+
+    The clinical copy beside it ends in _cda.xml in every language, and is not read.
+    """
+    folder, _, file = name.rpartition("/")
+    file = file.lower()
+    return folder == FOLDER and file.endswith(".xml") and not file.endswith("_cda.xml")
 
 
 @contextmanager
 def xml_stream(path):
-    """The export.xml bytes, read straight out of the zip when the input is one."""
+    """The export's bytes, read straight out of the zip when the input is one."""
+    if os.path.isdir(path):
+        raise Refused("that is a folder: give the export.zip, or the export.xml inside the folder")
     with open(path, "rb") as head:
         zipped = head.read(4) == b"PK\x03\x04"
     if not zipped:
@@ -75,12 +116,12 @@ def xml_stream(path):
             yield stream
         return
     with zipfile.ZipFile(path) as archive:
-        copies = archive.namelist().count(MEMBER)
-        if not copies:
-            raise Refused("the zip holds no " + MEMBER)
-        if copies > 1:  # open() would take the last one and say nothing
-            raise Refused("the zip holds %s more than once" % MEMBER)
-        with archive.open(MEMBER) as stream:
+        exports = [member for member in archive.infolist() if is_export(member.filename)]
+        if not exports:
+            raise Refused("the zip holds no export.xml, under any name, in " + FOLDER)
+        if len(exports) > 1:  # one of them would be read and the other never mentioned
+            raise Refused("the zip holds more than one export in " + FOLDER)
+        with archive.open(exports[0]) as stream:
             yield stream
 
 
