@@ -33,6 +33,17 @@ def mass(value, unit):
     return record("HKQuantityTypeIdentifierBodyMass", value, unit=unit)
 
 
+def workout(body="", duration="1"):
+    return ('<Workout workoutActivityType="FAKEActivity" duration="%s" '
+            'startDate="1901-01-01 08:00:00 -0800" endDate="1901-01-01 09:00:00 -0800">%s</Workout>'
+            % (duration, body))
+
+
+def outside(doctype, declaration='<?xml version="1.0"?>'):
+    """An export with its own DOCTYPE, holding a reference that nothing in it defines."""
+    return "%s\n%s\n<HealthData>%s</HealthData>\n" % (declaration, doctype, steps("1&FAKE;2"))
+
+
 def export(*body, dtd="<!-- an <!ENTITY in a comment is not one -->\n"
                       " <!ELEMENT HealthData ANY>\n <!ATTLIST HealthData locale CDATA #REQUIRED>"):
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE HealthData [\n %s\n]>\n'
@@ -142,6 +153,97 @@ class CommandTest(unittest.TestCase):
             done = self.run_command(self.source(export(steps(1), dtd=dtd)), out)
             self.assert_refused(done, "declares an XML entity")
             self.assertFalse(out.exists(), dtd)
+
+    def test_a_dtd_that_relies_on_something_outside_is_refused(self):
+        out = self.folder / "out"
+        for doctype in ('<!DOCTYPE HealthData SYSTEM "fake.dtd">',
+                        '<!DOCTYPE HealthData PUBLIC "-//FAKE//FAKE" "fake.dtd">',
+                        '<!DOCTYPE HealthData SYSTEM "fake.dtd" [ <!ELEMENT HealthData ANY> ]>',
+                        '<!DOCTYPE HealthData [ %fake; ]>'):
+            done = self.run_command(self.source(outside(doctype)), out)
+            self.assert_refused(done, "relies on something outside the file")
+            self.assertFalse(out.exists(), doctype)
+
+    def test_a_standalone_file_with_an_unknown_reference_is_refused(self):
+        # The parser does not call such a file incomplete; the reference itself is the error.
+        text = outside('<!DOCTYPE HealthData SYSTEM "fake.dtd">',
+                       '<?xml version="1.0" standalone="yes"?>')
+        out = self.folder / "out"
+        self.assert_refused(self.run_command(self.source(text), out), "not well-formed XML")
+        self.assertFalse(out.exists())
+
+    def test_a_dtd_default_for_a_counted_attribute_is_refused(self):
+        out = self.folder / "out"
+        for name in ("type", "value", "unit", "sourceName", "startDate", "endDate", "duration",
+                     "durationUnit", "workoutActivityType"):
+            for given in ('"999999"', '#FIXED "999999"'):
+                dtd = "<!ATTLIST Record %s CDATA %s>" % (name, given)
+                done = self.run_command(self.source(export(steps(1), dtd=dtd)), out)
+                self.assert_refused(done, "gives %s a default value" % name)
+                self.assertFalse(out.exists(), dtd)
+
+    def test_a_dtd_with_no_counted_default_is_accepted(self):
+        dtd = ("<!ELEMENT HealthData (ExportDate,Record*)>\n"
+               "<!ATTLIST HealthData locale CDATA #REQUIRED>\n"
+               "<!ELEMENT ExportDate EMPTY>\n"
+               "<!ATTLIST ExportDate value CDATA #REQUIRED>\n"
+               "<!ELEMENT Record EMPTY>\n"
+               "<!ATTLIST Record type CDATA #REQUIRED sourceName CDATA #REQUIRED\n"
+               " unit CDATA #IMPLIED startDate CDATA #REQUIRED endDate CDATA #REQUIRED\n"
+               ' value CDATA #IMPLIED sourceVersion CDATA "1">')
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(steps(5), dtd=dtd)), out)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.rows(out, "daily.csv")[0][4:6], ["1", "5"])
+
+    def test_a_top_element_in_a_namespace_is_refused(self):
+        text = export(steps(1)).replace("<HealthData locale", '<HealthData xmlns="urn:fake" locale')
+        done = self.run_command(self.source(text), self.folder / "out")
+        self.assert_refused(done, "the top element is not HealthData")
+
+    def test_records_and_workouts_that_are_not_read_are_counted(self):
+        out = self.summarise(
+            steps(100),
+            "<Wrapper>%s%s</Wrapper>" % (steps(900), workout()),
+            workout(body=steps(900)),
+            '<Correlation type="FAKE"><Wrapper>%s</Wrapper>%s</Correlation>'
+            % (steps(900), workout()),
+            steps(900).replace("<Record", "<record"),
+            steps(900).replace("<Record", '<Record xmlns="urn:fake"'),
+            workout().replace("Workout ", "WORKOUT ").replace("</Workout>", "</WORKOUT>"))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_read"], 6)
+        self.assertEqual(summary["records_skipped"], {
+            "at the top level, not named exactly Record": 2, "inside a workout": 1,
+            "inside another element": 1, "repeated inside a correlation": 1})
+        self.assertEqual(summary["workouts_read"], 4)
+        self.assertEqual(summary["workouts_skipped"], {
+            "at the top level, not named exactly Workout": 1, "inside a correlation": 1,
+            "inside another element": 1})
+        self.assertEqual(self.rows(out, "daily.csv")[0][4:6], ["1", "100"])
+        self.assertEqual(len(self.rows(out, "workouts.csv")), 1)
+
+    def test_a_zip_holding_the_export_twice_is_refused(self):
+        zipped = self.folder / "export.zip"
+        with zipfile.ZipFile(zipped, "w") as archive:
+            archive.writestr("apple_health_export/export.xml", export(steps(100)))
+            with self.assertWarns(UserWarning):  # zipfile warns about the repeated name
+                archive.writestr("apple_health_export/export.xml", export(steps(900)))
+        out = self.folder / "out"
+        self.assert_refused(self.run_command(zipped, out), "more than once")
+        self.assertFalse(out.exists())
+
+    def test_only_a_plain_number_up_to_the_limit_is_counted(self):
+        good = ("12", "+5", "-2.5e3", "1e+3", "2e3", "1e15")
+        odd = ("1_000", "\u0661\u0662", " 12", "12 ", ".5", "5.", "1E3", "1e999", "1e308",
+               "-2e15")
+        out = self.summarise(*[steps(value) for value in good + odd],
+                             workout(duration="1_000"))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_skipped"], {"bad value": len(odd)})
+        self.assertEqual(summary["workouts_skipped"], {"bad value": 1})
+        row = self.rows(out, "daily.csv")[0]
+        self.assertEqual([row[4], row[6], row[7]], [str(len(good)), "-2500", "1e+15"])
 
     def test_an_existing_output_is_left_alone(self):
         out = self.folder / "out"
