@@ -524,16 +524,18 @@ class CommandTest(unittest.TestCase):
 
     def test_the_readme_matches_the_output(self):
         readme = (REPOSITORY / "README.md").read_text(encoding="utf-8")
+        tables = (REPOSITORY / "docs" / "tables.md").read_text(encoding="utf-8")
+        checking = (REPOSITORY / "docs" / "checking.md").read_text(encoding="utf-8")
         out = self.folder / "out"
         done = self.run_command(FIXTURE, out, "UTC")
         for name in FILES[:2] + FILES[3:]:
             header = (out / name).read_text(encoding="utf-8-sig").splitlines()[0]
-            self.assertIn("| %s |" % header.replace(",", ", "), readme, name)
+            self.assertIn("| %s |" % header.replace(",", ", "), tables, name)
         for field in json.loads((out / "summary.json").read_text()):
-            self.assertIn("`%s`" % field, readme)
+            self.assertIn("`%s`" % field, checking)
         self.assertIn(done.stdout.strip().partition(": ")[2], readme)
         for line in (out / "daily.csv").read_text(encoding="utf-8-sig").splitlines()[:2]:
-            self.assertIn("    " + line + "\n", readme)
+            self.assertIn("    " + line + "\n", tables)
 
     def test_output_inside_the_repository_is_refused(self):
         inside = REPOSITORY / "made-by-the-test"

@@ -9,8 +9,9 @@ Take the person through these seven steps, one at a time. Do the work at each st
 you can, and tell them only what they need for the next one. They may never have used a terminal.
 
 You need this repository, Python 3.9 or later, and macOS or Linux. The parser has not been run on
-Windows; there, use WSL. Run every command from the repository folder. `README.md` explains every
-column and message, and `METHOD.md` says how the data is read and structured, and why.
+Windows; there, use WSL. Run every command from the repository folder. `docs/tables.md` explains every
+column, `docs/when-it-stops.md` every message, and `METHOD.md` says how the data is read and
+structured, and why.
 
 ## Rules that hold at every step
 
@@ -111,7 +112,7 @@ and a new folder for every run, named with the date and a number:
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
 Neither prints a health figure or the name of a kind of record, so you may read what they print. If
-one stops, `README.md` ("When it stops") has the messages and what to do. Never edit the export to get
+one stops, `docs/when-it-stops.md` has the messages and what to do. Never edit the export to get
 past a refusal.
 
 ## 5. Ask who reads it, then check it
@@ -127,7 +128,7 @@ answer is a no.
   as zero. Ask how the Health app check in the first part went. Then go to step 7 with general ideas.
   To build one, ask which tables you may open, say what else each holds (`daily.csv` has every kind of
   number together), and wait for a yes. Without one, write the script, run it without reading its
-  result, and let them look.
+  result, and let them look. In Python, open the tables with `encoding="utf-8-sig"`.
 - **You read it with them.** Only on their yes. Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:
@@ -185,7 +186,8 @@ rate for March 8, so I'd leave that day out of an average. One step record is in
 both are counted, so a step total may be too high. This describes your data. It isn't medical advice."
 
 Look further only where they ask. The tables hold the detail. Filter them with a short script and
-read the result, instead of opening a whole table.
+read the result, instead of opening a whole table. In Python, open them with
+`encoding="utf-8-sig"`: they start with a byte order mark.
 
 ## 7. Offer ideas for what to build
 

@@ -15,7 +15,10 @@ REPOSITORY = Path(__file__).resolve().parent.parent
 SOURCE = REPOSITORY / "skills" / "apple-health-export" / "SKILL.md"
 LINKS = (".claude/skills/apple-health-export", ".codex/skills/apple-health-export")
 LIMITS = SOURCE.parent / "references" / "upload-limits.md"
+PAGES = ["checking", "days-and-time-zones", "developing", "export-from-iphone", "preview", "run", "tables",
+         "when-it-stops"]
 WRITTEN = [SOURCE, LIMITS, REPOSITORY / "METHOD.md", REPOSITORY / "README.md", REPOSITORY / "AGENTS.md"]
+WRITTEN += [REPOSITORY / "docs" / (name + ".md") for name in PAGES]
 
 
 class SkillTest(unittest.TestCase):
