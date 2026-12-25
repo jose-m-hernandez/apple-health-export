@@ -26,3 +26,7 @@ in `tests/fixtures/` is invented.
 From this folder:
 
     python3 -B -m unittest discover -s tests
+
+## License
+
+MIT. See `LICENSE`.
