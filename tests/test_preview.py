@@ -1,5 +1,6 @@
 """The preview, made as a user makes it, from invented exports in a temporary folder."""
 
+import codecs
 import json
 import stat
 import subprocess
@@ -235,6 +236,18 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("| FAKEThing | 1 | 1901-01-01 | 1901-01-01 |", words)
         self.assertNotIn("The last days", words)
 
+    def test_tables_from_an_earlier_version_with_no_mark_give_the_same_preview(self):
+        words = self.preview(steps(5, source="FAKE Tel\u00e9fono"), workout())
+        for path in self.run_folder.glob("*.csv"):
+            written = path.read_bytes()
+            self.assertTrue(written.startswith(codecs.BOM_UTF8), path.name)
+            path.write_bytes(written[len(codecs.BOM_UTF8):])
+        self.out.unlink()
+        done = self.command("preview", self.run_folder, "--out", self.out)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.out.read_text(encoding="utf-8"), words)
+        self.assertIn("FAKE Tel\u00e9fono", words)
+
     def test_files_that_do_not_add_up_are_refused(self):
         self.summarise(steps(5), steps(6))
         path = self.run_folder / "summary.json"
@@ -245,12 +258,12 @@ class PreviewTest(unittest.TestCase):
     def test_a_folder_that_is_not_a_finished_run_is_refused(self):
         self.summarise(steps(5))
         types = self.run_folder / "types.csv"
-        kept = types.read_text()
+        kept = types.read_text(encoding="utf-8")
         types.write_text("type,records\n")
         self.assert_refused("types.csv is not a table this tool wrote")
-        types.write_text(kept.replace(",1,", ",FAKEWORD,"))
+        types.write_text(kept.replace(",1,", ",FAKEWORD,"), encoding="utf-8")
         self.assert_refused("the summaries cannot be read (ValueError)")
-        types.write_text(kept + "one,cell,too,many,here\n")
+        types.write_text(kept + "one,cell,too,many,here\n", encoding="utf-8")
         self.assert_refused("wrong number of cells")
         (self.run_folder / "summary.json").unlink()
         self.assert_refused("no summary.json there")

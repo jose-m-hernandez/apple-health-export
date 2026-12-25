@@ -87,7 +87,8 @@ def length(minutes):
 
 
 def rows(folder, name):
-    with open(os.path.join(folder, name), encoding="utf-8", newline="") as handle:
+    # utf-8-sig reads a table with the byte order mark, and one from an earlier version without it.
+    with open(os.path.join(folder, name), encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, strict=True)
         if not set(NEEDED[name]) <= set(reader.fieldnames or ()):
             raise Refused("%s is not a table this tool wrote" % name)

@@ -203,7 +203,8 @@ Whatever they pick:
 - **Keep it on their computer.** Make a dashboard one HTML file that loads nothing from outside. An
   image service or a host is another place the data goes, so name it and ask first. Send only the
   rows it needs.
-- **Read the tables, not the XML.** Put the result, and any script that made it, in
+- **Read the tables, not the XML.** In Python, open them with `encoding="utf-8-sig"`: they start with a
+  byte order mark for Excel, and plain `utf-8` leaves it on the first column's name. Put the result, and any script that made it, in
   `~/health-data/built/`, with the run's name in the file name. Never put them in a run folder or this
   repository.
 - **With more than one source, ask which to use,** or show them side by side. Say which is which.

@@ -1,8 +1,7 @@
 # Method: how the export is read, and how the data is kept
 
 For anyone, person or agent, who picks this up. The first half says how the parser reads an export
-and why. The second says how data and ledgers are structured here, where each rule comes from, and
-which parts are only proposals.
+and why. The second says how data and ledgers are structured here, and where each rule comes from.
 
 To use the tool, start with [README.md](README.md). To guide someone through it, follow
 [the skill](skills/apple-health-export/SKILL.md).
@@ -96,9 +95,11 @@ for career records, and this is how they apply here.
 | Standard library only, one command, and the caller gives every path | `README.md` here, "Rules for the parser" | `preview` is part of the same command |
 | A skill has one source file, linked into each agent's folder | [family-law-toolkit](https://github.com/jose-m-hernandez/family-law-toolkit) `docs/decisions/2026-11-19-the-calculator-skill-has-one-source-file.md` | `skills/`, linked from `.claude/` and `.codex/` |
 
-**Where this repository differs from CTR's tables.** Nobody has ruled on these:
+The tables also start with a byte order mark, as CTR's do, so that Excel shows accented names. A script
+should open them as `utf-8-sig`. José chose this on 2026-12-25.
 
-- CTR's CSV files start with a byte order mark, which helps Excel show accented names. These don't.
+**Two of CTR's rules are left out for now,** decided the same day:
+
 - CTR guards a cell that starts with apostrophes and then `=`, so it always reads back exactly. Here,
   a source named `'=x` is written as it is, and `preview` shows it as `=x`.
 - CTR grades every source (rule 3). Nothing here is graded.
@@ -118,13 +119,12 @@ signed spec, `docs/specs/decision-trail.md`, sets this shape for its trail:
 - **Someone's own words** wait as `pending-confirm` until that person confirms them.
 - **A damaged line is refused,** never skipped.
 
-### Proposals
+### Where a person's health data goes
 
-No stated rule was found for these, so they are suggestions for José to accept or change. The skill
-uses the first. No code here depends on either.
+José settled both of these on 2026-12-25.
 
-**1. One folder for a person's health data,** outside any repository. It follows CTR's layout, with
-`sources/` for originals and a dated folder for each piece of work:
+**One folder for a person's health data,** outside any repository. It follows CTR's layout, with
+`sources/` for originals and a dated folder for each piece of work. The skill uses it:
 
 ```text
 health-data/
@@ -132,12 +132,13 @@ health-data/
     sources/              each export zip, as it came, never changed
     runs/2026-12-25-01/   the five files and preview.md from one run
     built/                images, dashboards and apps made from a run
-    ledger.csv            proposal 2
+    ledger.csv            once there is something to record
 ```
 
-**2. One ledger beside the runs,** in the shape above, for what the tables can't hold: which export a
-run came from, and what the person says about a day. Nothing writes it yet. An invented example, with
-the empty columns left out:
+**One ledger beside the runs,** in the shape above, for what the tables can't hold: which export a run
+came from, and what the person says about a day. The format is settled. **Nothing writes it, and nothing
+should be built to, until there is something to record.** An invented example, with the empty columns
+left out:
 
 ```text
 id,when,actor,kind,what,why,evidence,corrects,confirmed

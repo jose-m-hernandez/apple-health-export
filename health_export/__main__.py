@@ -91,6 +91,7 @@ def write(out, totals):
     try:
         for name, header, rows in tables(totals):
             with create(os.path.join(out, name), made) as handle:
+                handle.write("\ufeff")  # a byte order mark, or Excel garbles an accented name
                 writer = csv.writer(handle)
                 writer.writerow(header)
                 writer.writerows([cell(value) for value in row] for row in rows)
