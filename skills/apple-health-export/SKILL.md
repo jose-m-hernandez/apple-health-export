@@ -11,7 +11,7 @@ you can, and tell them only what they need for the next one. They may never have
 You need this repository, Python 3.9 or later, and macOS or Linux. The parser has not been run on
 Windows; there, use WSL. Run every command from the repository folder. `docs/tables.md` explains every
 column, `docs/when-it-stops.md` every message, and `METHOD.md` says how the data is read and
-structured, and why.
+structured, and why. Before step 1, read `docs/agent-getting-started.md`: it has the shape of every file and every place private data can reach you.
 
 ## Rules that hold at every step
 
