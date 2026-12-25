@@ -4,9 +4,12 @@ import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
+from array import array
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import islice
+from operator import eq
 from xml.parsers import expat
 
 FOLDER = "apple_health_export"  # the folder inside the zip, the same in every language
@@ -15,6 +18,9 @@ ATTRIBUTES_USED = frozenset(("type", "value", "unit", "sourceName", "startDate",
                              "duration", "durationUnit", "workoutActivityType"))
 # ASCII only: float() alone also takes "1_000", spaces and the digits of other scripts.
 NUMBER = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?")
+# The model in Apple's device text: "<<HKDevice: 0x1>, name:FAKE, hardware:Watch7,3, software:1>".
+# The whole text is no use as a key: its address changes from record to record.
+HARDWARE = re.compile(r", hardware:([^:]+?)(?:, [A-Za-z ]+:.*)?>?$", re.DOTALL)
 LIMIT = 1e15
 NO_TYPE = "(no type)"
 
@@ -152,6 +158,18 @@ def number(text):
     return value
 
 
+def hardware(attributes):
+    """The device's model, or "" where the export gives none."""
+    found = HARDWARE.search(attributes.get("device", ""))
+    return found[1] if found else ""
+
+
+def mark(attributes):
+    """A number that stands for one record. Eight bytes each, so millions of them stay small."""
+    return hash((hardware(attributes), *map(attributes.get, (
+        "sourceName", "unit", "startDate", "endDate", "value"))))
+
+
 class Totals:
     def __init__(self):
         self.export_date = None
@@ -160,10 +178,13 @@ class Totals:
         self.workouts_read = 0
         self.workouts_skipped = Counter()
         self.not_counted = Counter()  # what this tool does not read, by name -> how many
-        self.daily = {}  # (date, type, source, unit) -> [count, sum, min, max]
-        self.categories = {}  # (date, type, source, value) -> [count, seconds]
+        self.daily = {}  # (date, type, source, unit, device) -> [count, sum, min, max]
+        self.categories = {}  # (date, type, source, value, device) -> [count, seconds]
         self.types = {}  # type -> [records, first date, last date]
-        self.workouts = []  # (start instant, start, end, type, source, duration, unit)
+        self.workouts = []  # (start instant, start, end, type, source, device, duration, unit)
+        self.repeats = Counter()  # type -> records that repeat another one exactly
+        self.marks = {}  # type -> the mark of every record counted
+        self.inner = []  # (type, mark, reason) of every record inside a correlation or workout
 
     def record(self, attributes):
         self.records_read += 1
@@ -174,6 +195,7 @@ class Totals:
             start, end = span(attributes)
             date = start.date().isoformat()  # the local date as written, not converted
             source = attributes.get("sourceName", "")
+            device = hardware(attributes)
             unit = attributes.get("unit")
             if kind.startswith("HKCategory") or (unit is None and not kind.startswith("HKQuantity")):
                 value = attributes.get("value")
@@ -181,12 +203,13 @@ class Totals:
                     raise Skip("no value")
                 if not value:
                     raise Skip("bad value")
-                row = self.categories.setdefault((date, kind, source, value), [0, 0.0])
+                row = self.categories.setdefault((date, kind, source, value, device), [0, 0.0])
                 row[0] += 1
                 row[1] += (end - start).total_seconds()
             else:
                 value = number(attributes.get("value"))
-                row = self.daily.setdefault((date, kind, source, unit or ""), [0, 0.0, value, value])
+                row = self.daily.setdefault((date, kind, source, unit or "", device),
+                                            [0, 0.0, value, value])
                 row[0] += 1
                 row[1] += value
                 row[2] = min(row[2], value)
@@ -195,6 +218,7 @@ class Totals:
             seen[0] += 1
             seen[1] = min(seen[1], date)
             seen[2] = max(seen[2], date)
+            self.marks.setdefault(kind, array("q")).append(mark(attributes))
         except Skip as why:
             self.records_skipped[kind or NO_TYPE, str(why)] += 1
 
@@ -205,8 +229,7 @@ class Totals:
         The reason is fixed text: nothing from the file goes into it.
         """
         if "Correlation" in above:
-            # Apple writes each record a second time at the top level; counting both doubles it.
-            why = "repeated inside a correlation" if name == "record" else "inside a correlation"
+            why = "inside a correlation"
         elif "Workout" in above:
             why = "inside a workout"
         elif above:
@@ -215,7 +238,11 @@ class Totals:
             why = "at the top level, not named exactly " + name.title()
         if name == "record":
             self.records_read += 1
-            self.records_skipped[attributes.get("type") or NO_TYPE, why] += 1
+            kind = attributes.get("type") or NO_TYPE
+            if "Correlation" in above or "Workout" in above:
+                self.inner.append((kind, mark(attributes), why))  # finish() has the last word
+            else:
+                self.records_skipped[kind, why] += 1
         else:
             self.workouts_read += 1
             self.workouts_skipped[attributes.get("workoutActivityType") or NO_TYPE, why] += 1
@@ -234,10 +261,33 @@ class Totals:
             if duration is not None:
                 duration = number(duration)
             self.workouts.append((start, attributes["startDate"], attributes["endDate"], activity,
-                                  attributes.get("sourceName", ""), duration,
+                                  attributes.get("sourceName", ""), hardware(attributes), duration,
                                   attributes.get("durationUnit", "")))
         except Skip as why:
             self.workouts_skipped[activity or NO_TYPE, str(why)] += 1
+
+    def finish(self):
+        """What can be told only at the end: which records came twice, and which inner ones once.
+
+        Apple writes a record inside a correlation or a workout a second time at the top level.
+        Counting both would double it, so the inner one is skipped; if the other copy is not
+        there after all, the reason says so.
+        """
+        inner = {}
+        for kind, number, _ in self.inner:
+            inner.setdefault(kind, set()).add(number)
+        for kind, marks in self.marks.items():
+            if kind in inner:
+                inner[kind].difference_update(marks)  # what is left has no copy
+            ordered = sorted(marks)
+            again = sum(map(eq, ordered, islice(ordered, 1, None)))
+            if again:
+                self.repeats[kind] = again
+        for kind, number, why in self.inner:
+            alone = number in inner[kind]
+            self.records_skipped[kind, why + ", with no copy at the top level" if alone
+                                 else "repeated " + why] += 1
+        self.inner, self.marks = [], {}
 
 
 def by_reason(skipped):
@@ -292,4 +342,5 @@ def read(path):
             elif element.tag == "ExportDate":
                 totals.export_date = element.get("value")
             root.clear()  # a real export is gigabytes: keep nothing already counted
+    totals.finish()
     return totals

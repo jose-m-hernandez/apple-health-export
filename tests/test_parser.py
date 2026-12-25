@@ -84,8 +84,8 @@ class CommandTest(unittest.TestCase):
         out = self.summarise(steps(10), steps(30), steps(7, source=WATCH))
         kind = "HKQuantityTypeIdentifierStepCount"
         self.assertEqual(self.rows(out, "daily.csv"), [
-            ["1901-01-01", kind, PHONE, "count", "2", "40", "10", "30", "20"],
-            ["1901-01-01", kind, WATCH, "count", "1", "7", "7", "7", "7"]])
+            ["1901-01-01", kind, PHONE, "count", "2", "40", "10", "30", "20", ""],
+            ["1901-01-01", kind, WATCH, "count", "1", "7", "7", "7", "7", ""]])
         self.assertEqual(self.rows(out, "types.csv"), [[kind, "3", "1901-01-01", "1901-01-01"]])
         self.assertEqual(sorted(path.name for path in out.iterdir()), FILES)
         for path in out.iterdir():
@@ -119,10 +119,10 @@ class CommandTest(unittest.TestCase):
             'durationUnit="min" sourceName="%s" startDate="1901-01-01 08:00:00 -0800" '
             'endDate="1901-01-01 08:30:30 -0800"><WorkoutEvent/></Workout>' % WATCH)
         self.assertEqual(self.rows(out, "categories.csv"), [
-            ["1901-01-01", sleep["kind"], PHONE, "FAKEAsleep", "1", "90"]])
+            ["1901-01-01", sleep["kind"], PHONE, "FAKEAsleep", "1", "90", ""]])
         self.assertEqual(self.rows(out, "workouts.csv"), [
             ["1901-01-01 08:00:00 -0800", "1901-01-01 08:30:30 -0800",
-             "HKWorkoutActivityTypeWalking", WATCH, "30.5", "min"]])
+             "HKWorkoutActivityTypeWalking", WATCH, "30.5", "min", ""]])
         self.assertEqual([row[4] for row in self.rows(out, "daily.csv")], ["1"])
         summary = json.loads((out / "summary.json").read_text())
         self.assertEqual(summary["records_skipped"], {"repeated inside a correlation": 1})
@@ -182,7 +182,7 @@ class CommandTest(unittest.TestCase):
             out = self.folder / ("out%d" % number)
             done = self.run_command(path, out)
             self.assertEqual((done.returncode, done.stderr), (0, ""), name)
-            self.assertEqual(self.rows(out, "daily.csv")[0][-5:-3], ["1", "5"])
+            self.assertEqual(self.rows(out, "daily.csv")[0][4:6], ["1", "5"])
 
     def test_a_zip_with_two_exports_or_none_is_refused(self):
         out = self.folder / "out"
@@ -285,8 +285,10 @@ class CommandTest(unittest.TestCase):
         summary = json.loads((out / "summary.json").read_text())
         self.assertEqual(summary["records_read"], 6)
         self.assertEqual(summary["records_skipped"], {
-            "at the top level, not named exactly Record": 2, "inside a workout": 1,
-            "inside another element": 1, "repeated inside a correlation": 1})
+            "at the top level, not named exactly Record": 2,
+            "inside a workout, with no copy at the top level": 1,
+            "inside another element": 1,
+            "inside a correlation, with no copy at the top level": 1})
         self.assertEqual(summary["workouts_read"], 4)
         self.assertEqual(summary["workouts_skipped"], {
             "at the top level, not named exactly Workout": 1, "inside a correlation": 1,
@@ -333,6 +335,60 @@ class CommandTest(unittest.TestCase):
 
     def test_an_export_of_workouts_alone_is_read(self):
         self.assertEqual(len(self.rows(self.summarise(workout()), "workouts.csv")), 1)
+
+    def test_two_devices_with_one_name_are_kept_apart(self):
+        def device(address, model):
+            return (' device="&lt;&lt;HKDevice: 0x%d&gt;, name:FAKE, manufacturer:FAKE, model:FAKE, '
+                    'hardware:%s, software:1.0&gt;"' % (address, model))
+        asleep = record("HKCategoryTypeIdentifierSleepAnalysis", "FAKEAsleep", source=WATCH, unit=None)
+        ride = workout().replace("<Workout", '<Workout sourceName="%s"' % WATCH)
+        body = []
+        for address, model in ((1, "FAKE7,3"), (2, "FAKE7,3"), (3, "FAKE9,1")):
+            for number, text in enumerate((steps(100, source=WATCH), asleep, ride)):
+                start = "1901-01-01 0%d:0%d:00" % (address, number)
+                text = text.replace("1901-01-01 08:00:00", start)
+                body.append(text.replace(" sourceName", device(address, model) + " sourceName"))
+        out = self.summarise(*body)
+        # One device's address changes from record to record; its model does not.
+        self.assertEqual([[row[4], row[5], row[9]] for row in self.rows(out, "daily.csv")],
+                         [["2", "200", "FAKE7,3"], ["1", "100", "FAKE9,1"]])
+        self.assertEqual([[row[4], row[6]] for row in self.rows(out, "categories.csv")],
+                         [["2", "FAKE7,3"], ["1", "FAKE9,1"]])
+        self.assertEqual([row[6] for row in self.rows(out, "workouts.csv")],
+                         ["FAKE7,3", "FAKE7,3", "FAKE9,1"])
+
+    def test_the_model_is_read_from_the_device_text(self):
+        for text, model in (("<<HKDevice: 0x1>, name:FAKE, hardware:FAKE7,3, software:1>", "FAKE7,3"),
+                            ("<<HKDevice: 0x1>, name:FAKE, hardware:FAKE7,3>", "FAKE7,3"),
+                            ("<<HKDevice: 0x1>, hardware:FAKE7,3, creation date:1901-01-01 00:00:00 +0000>",
+                             "FAKE7,3"),
+                            ("<<HKDevice: 0x1>, name:FAKE, hardware:, software:1>", ""),
+                            ("<<HKDevice: 0x1>, name:FAKE, model:0x7>", ""), ("FAKE", "")):
+            self.assertEqual(reader.hardware({"device": text}), model, text)
+        self.assertEqual(reader.hardware({}), "")
+
+    def test_an_exact_repeat_is_reported_and_stays_in_the_total(self):
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(
+            steps(5), mass(9, "lb"), steps(5), steps(5), steps(6), steps(5, source=WATCH),
+            steps(5, end="1901-01-01 09:00:00 -0800"))), out)
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_repeated"], {"HKQuantityTypeIdentifierStepCount": 2})
+        self.assertIn("warning: 2 records repeat another record exactly", done.stdout)
+        self.assertEqual(self.rows(out, "daily.csv")[1][4:6], ["5", "26"])
+
+    def test_an_inner_record_is_called_repeated_only_when_its_copy_is_there(self):
+        out = self.summarise(
+            steps(1), steps(2),
+            '<Correlation type="FAKE">%s%s</Correlation>' % (steps(1), steps(8)),
+            workout(body=steps(2) + steps(9)))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_skipped"], {
+            "repeated inside a correlation": 1, "repeated inside a workout": 1,
+            "inside a correlation, with no copy at the top level": 1,
+            "inside a workout, with no copy at the top level": 1})
+        self.assertEqual(summary["records_repeated"], {})
+        self.assertEqual(self.rows(out, "daily.csv")[0][4:6], ["2", "3"])
 
     def test_a_zip_holding_the_export_twice_is_refused(self):
         zipped = self.folder / "export.zip"

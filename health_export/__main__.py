@@ -44,16 +44,18 @@ def cell(value):
 
 
 def tables(totals):
-    yield "daily.csv", ("date", "type", "source", "unit", "count", "sum", "min", "max", "average"), [
-        key + (count, decimal(total), decimal(low), decimal(high), decimal(total / count))
-        for key, (count, total, low, high) in sorted(totals.daily.items())]
-    yield "categories.csv", ("date", "type", "source", "value", "count", "minutes"), [
-        key + (count, decimal(seconds / 60))
-        for key, (count, seconds) in sorted(totals.categories.items())]
-    yield "workouts.csv", ("start", "end", "activity_type", "source", "duration", "duration_unit"), [
-        (start, end, activity, source, decimal(duration), unit)
-        for _, start, end, activity, source, duration, unit
-        in sorted(totals.workouts, key=lambda row: row[:5])]
+    yield "daily.csv", ("date", "type", "source", "unit", "count", "sum", "min", "max", "average",
+                        "device"), [
+        (*key, count, decimal(total), decimal(low), decimal(high), decimal(total / count), device)
+        for (*key, device), (count, total, low, high) in sorted(totals.daily.items())]
+    yield "categories.csv", ("date", "type", "source", "value", "count", "minutes", "device"), [
+        (*key, count, decimal(seconds / 60), device)
+        for (*key, device), (count, seconds) in sorted(totals.categories.items())]
+    yield "workouts.csv", ("start", "end", "activity_type", "source", "duration",
+                           "duration_unit", "device"), [
+        (start, end, activity, source, decimal(duration), unit, device)
+        for _, start, end, activity, source, device, duration, unit
+        in sorted(totals.workouts, key=lambda row: row[:6])]
     yield "types.csv", ("type", "records", "first_date", "last_date"), [
         (kind, *seen) for kind, seen in sorted(totals.types.items())]
 
@@ -85,6 +87,7 @@ def write(out, totals):
         with create(os.path.join(out, "summary.json"), made) as handle:
             json.dump({"export_date": totals.export_date,
                        "records_read": totals.records_read,
+                       "records_repeated": totals.repeats,
                        "records_skipped": by_reason(totals.records_skipped),
                        "records_skipped_by_type": nested(totals.records_skipped),
                        "workouts_read": totals.workouts_read,
@@ -130,6 +133,9 @@ def main(argv=None):
         for name, skipped in (("records", totals.records_skipped), ("workouts", totals.workouts_skipped)):
             if skipped:
                 print("%s skipped: %s" % (name, in_words(by_reason(skipped))))
+        if totals.repeats:
+            print("warning: %d records repeat another record exactly, and every copy is in the "
+                  "totals; summary.json lists their types" % sum(totals.repeats.values()))
         return 0
     print("health_export: " + problem, file=sys.stderr)
     return 1
