@@ -9,8 +9,8 @@ Take the person through these seven steps, one at a time. Do the work at each st
 you can, and tell them only what they need for the next one. They may never have used a terminal.
 
 You need this repository, Python 3.9 or later, and macOS or Linux. The parser has not been run on
-Windows; there, use WSL. Run every command from the repository folder. `README.md` explains every
-column and message, and `METHOD.md` says how the data is read and structured, and why.
+Windows; there, use WSL. Run every command from the repository folder. `docs/agent-getting-started.md` explains every column, `docs/when-it-stops.md` the parser's messages,
+and `METHOD.md` says how the data is read and structured, and why. Before step 1, read `docs/agent-getting-started.md`: it has the shape of every file and every place private data can reach you.
 
 ## Rules that hold at every step
 
@@ -111,24 +111,24 @@ and a new folder for every run, named with the date and a number:
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
 Neither prints a health figure or the name of a kind of record, so you may read what they print. If
-one stops, `README.md` ("When it stops") has the messages and what to do. Never edit the export to get
+one stops, `docs/when-it-stops.md` has the messages and what to do. Never edit the export to get
 past a refusal.
 
 ## 5. Ask who reads it, then check it
 
 The preview, `summary.json` and the tables name the kinds of record in the export, and some can be
-sensitive. So before you open any of them, tell the person that what you read goes to your provider
+sensitive. So before you open any of them, name the files you would open, and tell the person that what you read goes to your provider
 and stays in this conversation and its log. Then ask which they want, and **wait for the answer.** No
-answer is a no.
+answer is a no. A yes given before you have told them where it goes does not count: tell them, then ask again.
 
 - **They open it alone.** Open the file for them; on a Mac, `open -e` and its path shows it as plain
   text. Ask them to start with its first two parts, "Before you rely on it" and "Is anything
   missing?". Tell them not to add two sources together, read a day's sleep as a night, or read "none"
   as zero. Ask how the Health app check in the first part went. Then go to step 7 with general ideas.
   To build one, ask which tables you may open, say what else each holds (`daily.csv` has every kind of
-  number together), and wait for a yes. Without one, write the script, run it without reading its
-  result, and let them look.
-- **You read it with them.** Only on their yes. Go on here.
+  number together), and wait for a yes. Without one, write the script, run it with its output and errors sent to
+  files, read only the exit code, as `docs/agent-getting-started.md` shows, and let them look. In Python, open the tables with `encoding="utf-8-sig"`.
+- **You read it with them.** Only on their yes, and only the files they said yes to. Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:
 
@@ -164,7 +164,7 @@ These traps change what a number means:
 - **A missing day is not a zero.** The watch may have been on its charger.
 - **The day of the export is only part of a day.**
 - **Days follow one time zone,** time spent elsewhere included.
-- **A `'` before `=`, `+`, `-` or `@`** at the start of a cell was added for safety in spreadsheets. Take
+- **A `'` at the start of a cell, before `=`, `+`, `-`, `@`, a tab or a line break,** was added for safety in spreadsheets. Take
   it off when you show the cell.
 
 If a figure can't be right, such as a weight of 9,999 lb, don't explain it. Give its day and source, and ask them to look at it
@@ -184,8 +184,9 @@ rate and steps. Your phone counted 1,111 to 5,555 steps a day from March 4 to 10
 rate for March 8, so I'd leave that day out of an average. One step record is in there twice and
 both are counted, so a step total may be too high. This describes your data. It isn't medical advice."
 
-Look further only where they ask. The tables hold the detail. Filter them with a short script and
-read the result, instead of opening a whole table.
+Look further only where they ask. The tables hold the detail. Ask again before you read a table, or anything a script takes from one. With their yes, filter it with a
+short script and read the result, instead of opening the whole table. In Python, open them with
+`encoding="utf-8-sig"`: they start with a byte order mark.
 
 ## 7. Offer ideas for what to build
 
@@ -202,7 +203,7 @@ Whatever they pick:
 
 - **Keep it on their computer.** Make a dashboard one HTML file that loads nothing from outside. An
   image service or a host is another place the data goes, so name it and ask first. Send only the
-  rows it needs.
+  rows it needs. Don't view or screenshot the result without their yes.
 - **Read the tables, not the XML.** In Python, open them with `encoding="utf-8-sig"`: they start with a
   byte order mark for Excel, and plain `utf-8` leaves it on the first column's name. Put the result, and any script that made it, in
   `~/health-data/built/`, with the run's name in the file name. Never put them in a run folder or this

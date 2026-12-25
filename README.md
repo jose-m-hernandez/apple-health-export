@@ -1,227 +1,80 @@
 # apple-health-export
 
-Turns the export from the iPhone's Health app into a few small tables: totals per day, sleep and
-other categories, workouts, and a list of what the export holds. It runs on your own computer and
-sends nothing anywhere.
+Turns the export from your iPhone's Health app into a few small tables: totals per day, sleep and other categories,
+workouts, and a list of what the export holds. It is for anyone who wants to read, chart or build on
+their own health data, alone or with an AI agent. It is not medical advice.
 
-It was built and tested on invented data, and one real export is reported to have been read. See
-[Status](#status).
+## Your data, your choice
 
-- **To have an AI agent guide you** from the iPhone to first results, open it in this folder and ask
-  it to follow [the skill](skills/apple-health-export/SKILL.md).
-- **To see how the data is read and structured, and why,** read [METHOD.md](METHOD.md).
+The parser runs on your own computer and sends nothing anywhere. Once your data is extracted, it is
+in your hands, and your agent's if you use one. **Sending any of it to an AI model for analysis is
+your choice**, and you can use the tables and the preview without one. An agent or chat app that
+reads a file sends what it reads to its model's provider, so decide before it reads.
 
-## Use
+```mermaid
+flowchart TD
+    phone["iPhone Health app"] -->|Export All Health Data| zip["export.zip<br/>private health data"]
+    zip --> parser["parser, on your computer"]
+    parser --> tables["4 tables (CSV) and summary.json"]
+    tables --> preview["preview.md<br/>a short summary"]
+    tables --> you["You: read, chart, build"]
+    preview --> you
+    tables -.->|your choice| agent["AI agent or chat app<br/>what it reads goes to its provider"]
+    preview -.->|your choice| agent
+    zip -.->|your choice: the whole export| agent
+```
 
-You need Python 3.9 or later (`python3 --version`) and nothing else.
+## Before you export
 
-**1. Get this code.** The rest of the commands run from its folder.
+The export holds everything in your Health app, with your birth date and, where you have them,
+workout routes, ECGs and clinical records. **Choose where it will go before you move it.** A cloud
+drive or a synced folder puts a copy of all your health data with that company. Never put a real export, or anything made
+from it, in this repository's folder.
+
+## Try it on invented data
+
+You need Python 3.9 or later, git, and macOS or Linux. There are no packages to install.
 
     git clone https://github.com/jose-m-hernandez/apple-health-export
     cd apple-health-export
-
-**2. Try it on the invented example.** No health data needed.
-
     python3 -m health_export tests/fixtures/invented-export.xml --out ~/health-try --time-zone UTC
+    python3 -m health_export preview ~/health-try --out ~/health-try/preview.md
 
-It prints one line, and `~/health-try` holds five files:
+The parser prints this line, and then `~/health-try` holds the tables and the preview:
 
     wrote 5 files to /Users/you/health-try: 3 records read, 0 skipped; 0 workouts read, 0 skipped
 
-The start of `daily.csv` in there:
+Nothing is overwritten, so to run it again, use a new folder.
 
-    date,type,source,unit,count,sum,min,max,average,device
-    1901-01-01,HKQuantityTypeIdentifierStepCount,FAKE Phone of Testy McFixture,count,1,111,111,111,111,
+## Use it on your own export
 
-**3. Export from the iPhone.** These taps come from published guides. Open Health, tap your picture, then Export All Health Data. It can
-take several minutes. Send the zip to your Mac with AirDrop, or save it to Files on a USB drive. Saving
-it to iCloud Drive or another synced folder puts a copy of all your health data with that company, and
-so does a synced folder on the computer. In the next step, `~/health-data` is such a folder only if
-you have set it up to sync.
+- **With an AI agent** that can run commands on your computer: open it in this folder and ask it to
+  follow [the skill](skills/apple-health-export/SKILL.md). The skill tells it to ask before it reads
+  your data. [The agent's page](docs/agent-getting-started.md) has the setup, the rules for private
+  data and the shape of every file.
+- **By hand:** [export from the iPhone](docs/export-from-iphone.md), then
+  [run the parser](docs/run.md).
 
-**4. Run it on your export**, with the time zone where you live:
+## What has not been tested
 
-    python3 -m health_export ~/Downloads/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
+- It was written from the export format and tested on invented data. One real export is reported to
+  have been read, on 2026-12-25, with nothing skipped.
+- No comparison with the Health app is on record.
+- The tables have not been tried in Excel.
+- The iPhone steps come from published guides and have not been checked on a phone.
+- It has not been run on Windows; there, use WSL.
 
-The output folder is made for you. Use a new one for each run, because nothing is overwritten.
+## More
 
-- **The file:** the zip, under any name, or the XML file inside it. An iPhone names that file in its
-  own language, such as `exportar.xml`. If your browser unzipped the download, give the `export.xml`
-  in the `apple_health_export` folder, not the folder. The zip is never unpacked to disk.
-- **The time zone:** always needed, because without it some records would land on the wrong day.
-  [Days and time zones](#days-and-time-zones) says why. On a Mac, `readlink /etc/localtime` ends with
-  the name of yours.
-
-**5. Get a short preview**, in Markdown, of what the files hold:
-
-    python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
-
-[Here is one made from invented data](docs/example-preview.md).
-
-## What it writes
-
-| File | One row per | Columns |
-|---|---|---|
-| `daily.csv` | day, type, source, unit and device, for numbers | date, type, source, unit, count, sum, min, max, average, device |
-| `categories.csv` | day, type, source, value and device, for things like sleep and stand hours | date, type, source, value, count, minutes, device |
-| `workouts.csv` | workout | start, end, activity_type, source, duration, duration_unit, device |
-| `types.csv` | record type | type, records, first_date, last_date |
-| `summary.json` | the whole run | see [Check the run](#check-the-run) |
-
-How to read the numbers:
-
-- **`sum`, or `average`:** use `sum` for things that add up, like steps. For readings, like heart
-  rate, use `average`, `min` and `max`. The average is a plain one: each record counts once, however
-  long it lasted.
-- **`%` means a fraction.** Apple documents its percent as running from 0 to 1, so 97% should read
-  `0.97` with the unit `%`. These files keep what the export says. Multiply by 100, after a look at
-  one of yours.
-- **Sources are never merged.** A phone and a watch both count steps, so adding their rows together
-  counts some steps twice. Pick one source.
-- **Units are never mixed.** If a unit changed, you get a row for each. A record with no unit has a
-  row with a blank one.
-- **`device` is the model**, such as `Watch7,3`, where the export gives it. An old and a new watch can
-  have the same name, and their rows stay apart. Two with the same name and the same model, or with
-  no model given, can't be told apart and are added together.
-- **Sleep rows overlap.** Time in bed can cover the time asleep, so don't add the two.
-- **In a script, open the four tables as `utf-8-sig`** in Python. They start with a byte order mark, so
-  that Excel shows accented names. Plain `utf-8` leaves the mark on the first column's name, and
-  `row["date"]` is then not found. `utf-8-sig` also reads a table with no mark. `summary.json` has none.
-- **Long numbers are rounded** to 12 significant digits.
-- A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
-  leading `'`, so a spreadsheet does not run it.
-
-## The preview
-
-`preview` reads the five files and nothing else, and writes one Markdown file: what to know before you
-rely on it, whether anything is missing, what kinds of record there are, the last seven days of the
-everyday ones, sleep and the latest workouts.
-
-- Each figure comes from one source, the one with the most of those days. Where that has nothing, the
-  next one is used, and its figure is marked `(2)` and so on, with the name below. Sources are never
-  added together, and the ones not shown are named.
-- A day says `none` only when no source has a reading.
-- It shows `%` values as percentages, unless one is above 1, and rounds the numbers.
-- A name from the export that could act as Markdown is shown as `code`, and unseen characters in it
-  are left out.
-- It stops if the files don't add up to what `summary.json` says was read, because then they are not
-  from one run.
-- It names the kinds of record in the export, so look before you share it.
-
-## Days and time zones
-
-By two separate accounts of real exports, an iPhone writes every date in its own UTC offset at the
-moment of export. Apple doesn't document it. An export
-made in July writes January's records with July's offset, an hour out, so whatever happened after
-23:00 in January is written as the next day. An export made while travelling is further out.
-
-So the tool asks for `--time-zone` on every run, and stops without it. Each moment is put back on the
-calendar of that place, clock changes included.
-The same history then gives the same days whenever it was exported. Workout times are shown in that
-zone too.
-
-- It is one zone for the whole export. Days spent elsewhere are still counted by the zone you give.
-- `utc_offsets_written` in `summary.json` lists the offsets the export was written in.
-- A record that crosses midnight counts, whole, on the day it starts. That includes sleep.
-
-## Check the run
-
-Nothing is meant to go missing without a trace. Look at `summary.json` before you trust a table:
-
-| Field | What it tells you |
+| Page | What is in it |
 |---|---|
-| `export_date`, `time_zone`, `utc_offsets_written` | when it was exported, the zone you gave, and the offsets in the file |
-| `records_read`, `workouts_read` | every record and workout in the file, skipped ones included |
-| `records_skipped`, `workouts_skipped` | how many were skipped, by reason |
-| `records_skipped_by_type`, `workouts_skipped_by_type` | the same, for each type |
-| `records_repeated` | records that repeat another one exactly, by type |
-| `not_counted` | everything else in the file, by name and how many |
-
-Reasons for a skip:
-
-- **bad value, no value, bad date, no type:** the record can't be used. A number must be a plain one,
-  such as `72`, `-2.5` or `1.2e+3`, no larger than 1e15 either side of zero. `1_000`, a space, digits
-  from another script and `inf` are bad values. A date is bad if its end is before its start.
-- **repeated inside a correlation, repeated inside a workout:** expected. Apple writes such a record,
-  a blood pressure pair say, a second time on its own, and that one is counted.
-- **the same, "with no copy at the top level":** the other one was not found, so this reading is in
-  no table. Worth a look.
-- **inside another element, or not named exactly `Record` or `Workout`:** not Apple's usual layout.
-
-**Repeated records** are in the totals, every copy. The run warns you, because the total may be too
-high.
-
-**Not read**, and listed in `not_counted` when the export has them:
-
-- a workout's distance, energy, heart rate zones, events and route
-- activity ring summaries
-- metadata, and the single beats behind heart rate variability
-- clinical records, audiograms and vision prescriptions
-- your profile (birth date and so on)
-
-ECG and route files sit beside the XML file in the zip, and are not opened or listed.
-
-## When it stops
-
-It writes nothing unless it can write all five files. They are readable only by you. `summary.json`
-is written last, so a folder without it is from a run that was cut off.
-
-| Message | What to do |
-|---|---|
-| `that is a folder` | give the zip, or the XML file in the folder |
-| `not overwriting` | give a new folder to `--out`, or a new file for `preview` |
-| `the output folder is a file` | give another name to `--out` |
-| `stopped before it finished` | run it again |
-| `one piece of the file is too large to read`, `the export cannot be read` | the file is damaged, or not like any this tool knows. Send it from the iPhone again, and report it, without the file, if that doesn't help |
-| `the output folder is inside this repository`, `the output file is inside this repository` | give one somewhere else, so no health data is committed |
-| `add --time-zone` | add it with the name of your zone, such as `--time-zone America/New_York` |
-| `no such time zone` | use a name such as `America/New_York` |
-| `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
-| `the zip holds no export.xml`, `not a Health export` | that is another file, or the clinical copy that ends in `_cda.xml`: give the zip from the Health app |
-| `the file is not well-formed XML` | the file is cut off or was changed: send it from the iPhone again |
-| `the zip is damaged` | send it from the iPhone again |
-| `the zip holds more than one export` | give the XML file you want |
-| `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |
-| `no summary.json there` | give `preview` the folder that a finished run wrote |
-| `not from one run`, `not a table this tool wrote`, `the summaries cannot be read` | the files were changed or mixed: run the parser again into a new folder |
-
-It also refuses an export that could hide or change a number:
-
-- a top element other than `HealthData`, or one in an XML namespace
-- an XML entity
-- a DTD that relies on something outside the file (an outside DTD, or a `%name;` reference), because
-  a reference could then vanish from a value without an error. A file that declares
-  `standalone="yes"` is read, and a reference it cannot resolve is an error
-- a DTD that gives a default, even an empty one, to `type`, `value`, `unit`, `sourceName`,
-  `startDate`, `endDate`, `duration`, `durationUnit` or `workoutActivityType`
-
-Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
-
-## Status
-
-Written from the export format and tested on invented data. One real export is reported to have been
-read, on 2026-12-25, with nothing skipped. No comparison with the Health app is on record. A published
-copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented records (344 MB of XML)
-used about 75 MB of memory; more days, types and sources use more.
-
-## Rules for the parser (so it stays modular)
-
-- One command-line entry point. `preview` is part of it.
-- Python, standard library only.
-- No import from any harness repository.
-- The caller passes the input path, the output path and the time zone; the tool assumes none of them.
-- It sends nothing anywhere.
-
-## Data
-
-Never put a real export or a summary in this folder, not even to try it. See `AGENTS.md`. The file
-in `tests/fixtures/` is invented, and so is the export that `tests/invented_export.py` writes.
-
-## Test
-
-From this folder:
-
-    python3 -B -m unittest discover -s tests
+| [The tables](docs/tables.md) | each file, its columns, and how to read the numbers |
+| [The preview](docs/the-preview.md) | what it shows; [an example from invented data](docs/example-preview.md) |
+| [Check a run](docs/checking.md) | what was skipped or not read |
+| [When it stops](docs/when-it-stops.md) | each message and what to do |
+| [Days and time zones](docs/days-and-time-zones.md) | why it asks for `--time-zone` |
+| [Method](METHOD.md) | how the data is read and structured, and why |
+| [Working on the parser](docs/developing.md) | its rules and its tests |
 
 ## License
 

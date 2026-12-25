@@ -71,7 +71,7 @@ open:
 | Whether a category record can have no value | the DTD allows it; published samples all have one | "no value" in `records_skipped` |
 | The exact shape of the broken exports from iOS 16 | unknown. The test uses an invented one | one such file |
 
-When a real run settles a row, change it here, in the README and in the skill together.
+When a real run settles a row, change it here, in the README and in the skill together, and in the pages under `docs/`.
 
 ## Part 2. How data and ledgers are structured
 
@@ -92,7 +92,7 @@ for career records, and this is how they apply here.
 | Tables are CSV with a header, one row a line, and no cell a spreadsheet would run | CTR `docs/specs/storage.md`, section 4 | The four tables, with the differences below |
 | A missing feed is never a zero, and a refusal never shows a guess | [career-desk](https://github.com/jose-m-hernandez/career-desk) `README.md` | A gap in the preview says "none" |
 | Invented data only, with obviously fake names and values | `AGENTS.md` here | Fixtures, examples and tests |
-| Standard library only, one command, and the caller gives every path | `README.md` here, "Rules for the parser" | `preview` is part of the same command |
+| Standard library only, one command, and the caller gives every path | `docs/developing.md` here, "Rules for the parser" | `preview` is part of the same command |
 | A skill has one source file, linked into each agent's folder | [family-law-toolkit](https://github.com/jose-m-hernandez/family-law-toolkit) `docs/decisions/2026-11-19-the-calculator-skill-has-one-source-file.md` | `skills/`, linked from `.claude/` and `.codex/` |
 
 The tables also start with a byte order mark, as CTR's do, so that Excel shows accented names. A script
