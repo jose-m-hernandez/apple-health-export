@@ -127,7 +127,7 @@ answer is a no. A yes given before you have told them where it goes does not cou
   as zero. Ask how the Health app check in the first part went. Then go to step 7 with general ideas.
   To build one, ask which tables you may open, say what else each holds (`daily.csv` has every kind of
   number together), and wait for a yes. Without one, write the script, run it with its output and errors sent to
-  files, read only the exit code, as in `docs/agent-getting-started.md` shows, and let them look. In Python, open the tables with `encoding="utf-8-sig"`.
+  files, read only the exit code, as `docs/agent-getting-started.md` shows, and let them look. In Python, open the tables with `encoding="utf-8-sig"`.
 - **You read it with them.** Only on their yes, and only the files they said yes to. Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:

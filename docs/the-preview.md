@@ -14,4 +14,4 @@ everyday ones, sleep and the latest workouts.
   are left out.
 - It stops if the files don't add up to what `summary.json` says was read, because then they are not
   from one run.
-- It names the kinds of record in the export, so look before you share it.
+- It holds your figures, the names of your sources and the kinds of record in the export, so look before you share it.

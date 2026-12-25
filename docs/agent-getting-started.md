@@ -62,9 +62,9 @@ The parser prints `117 records read, 3 skipped`. If `~/health-data/try` is alrea
 nothing is overwritten.
 
 **Their export.** Before they make it, agree where it will go: a synced folder sends it to that company. Ask whether a cloud drive or backup copies `~/health-data`.
-Then [export from the iPhone](export-from-iphone.md). Copy their zip into `~/health-data/sources/` and
-never change it. Ask them for the zip's name and folder. Don't list Downloads or any other folder of
-theirs to find it. Run it with their time zone, their zip's real name and a new folder each time:
+Then [export from the iPhone](export-from-iphone.md). Ask them for the zip's name and folder. Don't list
+Downloads or any other folder of theirs to find it. Copy it into `~/health-data/sources/` and never
+change it. Run it with their time zone, their zip's real name and a new folder each time:
 
     python3 -m health_export ~/health-data/sources/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
@@ -91,7 +91,7 @@ If it stops, see [When it stops](when-it-stops.md). The folder ends up like this
 A `steps.py` to start from:
 
 ```python
-"""Steps per day and source, from one run folder."""
+"""Steps per day, source, device and unit, from one run folder."""
 import csv
 import sys
 from collections import defaultdict
