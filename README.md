@@ -37,7 +37,7 @@ take several minutes. Send the zip to your computer with AirDrop, or save it to 
 
 **4. Run it on your export**, with the time zone where you live:
 
-    python3 -m health_export ~/Downloads/export.zip --out ~/health-summaries --time-zone America/New_York
+    python3 -m health_export ~/Downloads/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
 
 The output folder is made for you. Use a new one for each run, because nothing is overwritten.
 
@@ -50,7 +50,7 @@ The output folder is made for you. Use a new one for each run, because nothing i
 
 **5. Get a short preview**, in Markdown, of what the files hold:
 
-    python3 -m health_export preview ~/health-summaries --out ~/health-summaries/preview.md
+    python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
 [Here is one made from invented data](docs/example-preview.md).
 

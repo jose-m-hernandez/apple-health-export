@@ -65,7 +65,9 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("| 1901-01-01 | 500 |", words)
         self.assertIn("| 1901-01-02 | 600 |", words)
         self.assertIn("from %s (1 other source or unit left out, never added in)" % PHONE, words)
-        self.assertNotIn("670", words)
+        self.assertIn("600 from %s, 70 from %s" % (PHONE, WATCH), words)
+        self.assertIn("not above 670, which is all of them together", words)
+        self.assertEqual(words.count("670"), 1)
 
     def test_the_source_with_the_most_recent_days_wins_over_an_old_one(self):
         old = [steps(9, start=on(day, "1900-12")) for day in range(1, 20)]
@@ -81,7 +83,7 @@ class PreviewTest(unittest.TestCase):
         rate, oxygen = "HKQuantityTypeIdentifierHeartRate", "HKQuantityTypeIdentifierOxygenSaturation"
         words = self.preview(steps(5), steps(6), record(rate, 10, unit="count/min"),
                              record(rate, 20, unit="count/min"), record(oxygen, "0.97", unit="%"))
-        self.assertIn("| Day | Steps | Heart rate (count/min) | Blood oxygen |", words)
+        self.assertIn("| Day | Steps | Heart rate (beats a minute) | Blood oxygen |", words)
         self.assertIn("| 1901-01-01 | 11 | 15 | 97% |", words)
 
     def test_the_day_of_the_export_is_left_out_unless_it_is_the_only_one(self):
@@ -96,7 +98,8 @@ class PreviewTest(unittest.TestCase):
     def test_what_is_missing_is_said_first(self):
         inner = '<Correlation type="FAKE">%s</Correlation>' % steps(9)
         words = self.preview(steps(5), steps(5), steps("FAKEWORD"), inner, workout(), "<FAKERing/>")
-        self.assertIn("Records read: 4 = 2 in the tables + 2 skipped", words)
+        self.assertIn("Records read: 4 = 2 in the tables + 2 skipped: bad value, 1 (Step Count); inside a "
+                      "correlation, with no copy at the top level, 1 (Step Count).", words)
         self.assertIn("1 record repeats another one exactly", words)
         self.assertIn("no copy where one was expected: 1.", words)
         self.assertIn("FAKERing (1)", words)

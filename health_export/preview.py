@@ -27,6 +27,12 @@ NEEDED = {"daily.csv": ("date", "type", "source", "unit", "sum", "average", "dev
           "types.csv": ("type", "records", "first_date", "last_date")}
 PREFIX = re.compile(r"HK(QuantityTypeIdentifier|CategoryTypeIdentifier|CategoryValueSleepAnalysis"
                     r"|WorkoutActivityType|DataTypeIdentifier|DataType)")
+# What is not read, in words a person knows. Anything else goes by the name the export gives it.
+NOT_READ = {"Me": "your profile", "ActivitySummary": "activity rings",
+            "WorkoutStatistics": "distance, energy and the like of a workout",
+            "WorkoutEvent": "pauses and laps of a workout", "WorkoutRoute": "workout routes",
+            "MetadataEntry": "details an app attached",
+            "Correlation": "groups such as a blood pressure pair"}
 GUARDED = re.compile(r"'[=+\-@\t\r\n]")
 
 
@@ -52,6 +58,10 @@ def shown(value, unit=""):
 
 def many(count, one, more):
     return "%s %s" % (format(count, ","), one if count == 1 else more)
+
+
+def some(names):
+    return ", ".join(names[:5]) + (" and %d more" % (len(names) - 5) if len(names) > 5 else "")
 
 
 def length(minutes):
@@ -116,9 +126,11 @@ def accounted(summary, counted, workouts):
                           "one run" % name)
         line = "%s read: %s = %s in the tables + %s skipped" % (
             name.title(), *(format(count, ",") for count in (read, found, sum(skipped.values()))))
-        reasons = "; ".join("%s, %s" % (text(why), format(count, ","))
-                            for why, count in sorted(skipped.items()))
-        lines.append(line + (" (%s)." % reasons if skipped else "."))
+        by_type = summary[name + "_skipped_by_type"]
+        reasons = "; ".join("%s, %s (%s)" % (text(why), format(count, ","), some([
+            plain(kind) for kind in sorted(by_type) if why in by_type[kind]]))
+            for why, count in sorted(skipped.items()))
+        lines.append(line + (": %s." % reasons if skipped else "."))
     alone = sum(count for why, count in summary["records_skipped"].items() if "no copy" in why)
     if alone:
         lines.append("**Readings with no copy where one was expected: %s.** They are in no table."
@@ -126,18 +138,17 @@ def accounted(summary, counted, workouts):
     repeats = sum(summary["records_repeated"].values())
     if repeats:
         kinds = sorted(summary["records_repeated"])
-        lines.append("**%s.** Every copy is in the totals, so these may be too high: %s%s." % (
+        lines.append("**%s.** Every copy is in the totals, so these may be too high: %s." % (
             many(repeats, "record repeats another one exactly", "records repeat another one exactly"),
-            ", ".join(map(plain, kinds[:5])), ", and more in `summary.json`" if len(kinds) > 5 else ""))
+            some([plain(kind) for kind in kinds])))
     if len(summary["utc_offsets_written"]) > 1:
         lines.append("**The export was written in %d UTC offsets.** One was expected, so check a "
                      "few days against the Health app." % len(summary["utc_offsets_written"]))
     not_read = Counter(summary["not_counted"])
     if not_read:
-        most = ", ".join("%s (%s)" % (text(name), format(count, ","))
-                         for name, count in sorted(not_read.items(), key=lambda pair: (-pair[1], pair[0]))[:5])
-        lines.append("In the export but not read, and in no table: %s%s." % (
-            most, "" if len(not_read) <= 5 else ", and %d more kinds in `summary.json`" % (len(not_read) - 5)))
+        lines.append("In the export but not read: %s." % some([
+            "%s (%s)" % (NOT_READ.get(name) or text(name), format(count, ","))
+            for name, count in sorted(not_read.items(), key=lambda pair: (-pair[1], pair[0]))]))
     return lines
 
 
@@ -178,14 +189,17 @@ def build(folder):
         parts.append("No records, only workouts.")
     else:
         parts.append(table(("What", "Records", "First day", "Last day"), [
-            (plain(kind), format(count, ","), text(first), text(last)) for kind, count, first, last in kinds[:10]]))
+            (plain(kind), format(count, ","), text(first), text(last))
+            for kind, count, first, last in kinds[:10]]))
     if len(kinds) > 10:
         parts.append("And %d more kinds in `types.csv`." % (len(kinds) - 10))
 
+    check = "Compare a day or two with the Health app."
     dates = {day for groups in (*daily.values(), sleep) for days in groups.values() for day in days}
     if dates:
         window = last_days(dates, summary["export_date"], zone)
         parts += recent(daily, sleep, window)
+        check = one_day(daily[MEASURES[0][0]], window)
     if workouts:
         parts += ["## Workouts", "%s in all. The latest:" % format(len(workouts), ","),
                   table(("Start", "What", "How long", "Source"), [
@@ -194,10 +208,26 @@ def build(folder):
                        if row["duration"] else "not given", named(row["source"], ""))
                       for row in workouts[:-6:-1]])]
     parts += ["## Before you rely on it", "\n".join("- " + line for line in (
-        "This tool has been tested on invented data only. Compare a day or two with the Health app.",
+        "This tool has been tested on invented data only, so a real export may hold something it "
+        "misreads.", check,
         "Every day follows %s, days spent elsewhere included." % summary["time_zone"],
         "Numbers here are rounded. The tables have the full ones."))]
     return "\n\n".join(parts) + "\n"
+
+
+def one_day(groups, window):
+    """What to compare with the Health app: the last day with steps, as each source counted it."""
+    day = max((day for days in groups.values() for day in days if day in window), default=None)
+    if day is None:
+        return "Compare a day or two with the Health app."
+    found = sorted(((days[day], named(source, device)) for (source, _, device), days in groups.items()
+                    if day in days), reverse=True)
+    told = some(["%s from %s" % (shown(total), name) for total, name in found])
+    if len(found) == 1:
+        return "Compare a day with the Health app. For steps on %s, the export has %s." % (day, told)
+    return ("Compare a day with the Health app. For steps on %s, the export has %s. The app merges them "
+            "in its own way, so expect a total near the largest or above it, and not above %s, which is "
+            "all of them together." % (day, told, shown(sum(total for total, _ in found))))
 
 
 def recent(daily, sleep, window):
@@ -211,7 +241,8 @@ def recent(daily, sleep, window):
         if not any(days.keys() & inside for days in groups.values()):
             continue
         source, unit, device = chosen = busiest(groups, inside)
-        head.append(label if unit in ("", "%", "count") else "%s (%s)" % (label, text(unit)))
+        unit_shown = "beats a minute" if unit == "count/min" else text(unit)
+        head.append(label if unit in ("", "%", "count") else "%s (%s)" % (label, unit_shown))
         columns.append([shown(groups[chosen][day], unit) if day in groups[chosen] else "none"
                         for day in window])
         notes.append("- %s: the day's %s from %s%s." % (
@@ -228,6 +259,6 @@ def recent(daily, sleep, window):
             [(day, *(length(sleep[chosen][day][value]) if value in sleep[chosen].get(day, ()) else "none"
                      for value in found[:8])) for day in window]),
             "- From %s%s.\n- One night is split over two days here: what began before midnight is on "
-            "the first.\n- Time in bed covers the time asleep, so don't add the two." % (
-                named(*chosen), left_out(sleep))]
+            "the first.%s" % (named(*chosen), left_out(sleep), "\n- Time in bed covers the time asleep, "
+                              "so don't add the two." if any("InBed" in value for value in found) else "")]
     return parts

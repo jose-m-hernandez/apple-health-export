@@ -14,7 +14,8 @@ from tests import invented_export
 REPOSITORY = Path(__file__).resolve().parent.parent
 SOURCE = REPOSITORY / "skills" / "apple-health-export" / "SKILL.md"
 LINKS = (".claude/skills/apple-health-export", ".codex/skills/apple-health-export")
-WRITTEN = [SOURCE, REPOSITORY / "METHOD.md", REPOSITORY / "README.md", REPOSITORY / "AGENTS.md"]
+LIMITS = SOURCE.parent / "references" / "upload-limits.md"
+WRITTEN = [SOURCE, LIMITS, REPOSITORY / "METHOD.md", REPOSITORY / "README.md", REPOSITORY / "AGENTS.md"]
 
 
 class SkillTest(unittest.TestCase):
@@ -26,8 +27,9 @@ class SkillTest(unittest.TestCase):
     def commands(self):
         return re.findall(r"^    (python3 (?!--version).*)$", self.skill, re.MULTILINE)
 
-    def test_it_has_one_source_file_with_its_name_and_description(self):
-        self.assertEqual([path for path in (REPOSITORY / "skills").rglob("*") if path.is_file()], [SOURCE])
+    def test_it_has_one_source_with_its_name_and_description(self):
+        self.assertEqual(sorted(path for path in (REPOSITORY / "skills").rglob("*") if path.is_file()),
+                         [SOURCE, LIMITS])
         head = self.skill.split("\n---\n")[0].splitlines()
         self.assertEqual(head[:2], ["---", "name: " + SOURCE.parent.name])
         self.assertTrue(head[2].startswith("description: "))
@@ -66,6 +68,16 @@ class SkillTest(unittest.TestCase):
         for path in WRITTEN:
             for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", path.read_text(encoding="utf-8")):
                 self.assertTrue((path.parent / target).exists(), "%s: %s" % (path.name, target))
+
+    def test_the_figures_in_its_example_are_the_invented_ones(self):
+        example = self.skill.split("Example, from the invented export:")[1].split("Look further")[0]
+        preview = (REPOSITORY / "docs" / "example-preview.md").read_text(encoding="utf-8")
+        table = [line.split(" | ") for line in preview.splitlines() if line.startswith("| 1901-03-")]
+        counted = [row[1] for row in table[:7]]
+        self.assertEqual((min(counted), max(counted)), ("1,111", "5,555"))
+        self.assertIn("1,111 to 5,555", example)
+        self.assertEqual([row[0] for row in table[:7] if row[3] == "none"], ["| 1901-03-08"])
+        self.assertIn("no heart\nrate for March 8", example)
 
     def test_the_invented_export_is_never_written_over_a_file(self):
         path = self.folder / "mine.zip"

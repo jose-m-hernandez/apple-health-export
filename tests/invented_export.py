@@ -81,5 +81,8 @@ if __name__ == "__main__":
     if Path(__file__).resolve().parent.parent in target.parents:
         sys.exit("give a path outside this repository")
     target.parent.mkdir(parents=True, exist_ok=True)
-    write(target)
+    try:
+        write(target)
+    except FileExistsError:
+        sys.exit("not overwriting: %s is there from an earlier try, so go on or give another path" % target)
     print("wrote %s" % target)
