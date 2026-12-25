@@ -1,8 +1,7 @@
 # Export files and outputs never go in this repository.
-export.zip
-export.xml
-export_cda.xml
-apple_health_export/
+export*.zip
+export*.xml
+apple_health_export*/
 out/
 *.csv
 __pycache__/
