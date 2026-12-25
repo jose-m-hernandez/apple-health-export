@@ -330,6 +330,7 @@ class CommandTest(unittest.TestCase):
         bad = steps(1, start="1901-01-01 8:00:00 AM -0800")
         for body, words in (((bad, bad, bad), "all 3 records were skipped, so nothing was written (bad date: 3)"),
                             ((bad, workout()), "all 1 records were skipped"),
+                            ((workout(duration="FAKEWORD"),), "all 1 workouts were skipped"),
                             (("<Recrod/>",), "no record and no workout")):
             self.assert_refused(self.run_command(self.source(export(*body)), out), words)
             self.assertFalse(out.exists())

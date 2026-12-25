@@ -66,8 +66,8 @@ How to read the numbers:
 - **Units are never mixed.** If a unit changed, you get a row for each. A record with no unit has a
   row with a blank one.
 - **`device` is the model**, such as `Watch7,3`, where the export gives it. An old and a new watch can
-  have the same name, and their rows stay apart. Two of the same model with the same name can't be
-  told apart, and are added together.
+  have the same name, and their rows stay apart. Two with the same name and the same model, or with
+  no model given, can't be told apart and are added together.
 - **Sleep rows overlap.** Time in bed covers the time asleep, so don't add the two.
 - **Long numbers are rounded** to 12 significant digits.
 - A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
@@ -139,7 +139,7 @@ is written last, so a folder without it is from a run that was cut off.
 | `the same attribute twice`, `the DTD at the top of the file is broken` | some iOS 16 versions wrote exports like this: update the iPhone and export again |
 | `the zip is damaged` | send it from the iPhone again |
 | `the zip holds more than one export` | give the XML file you want |
-| `all ... records were skipped` | nothing could be used; the reason is in the message |
+| `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |
 
 It also refuses an export that could hide or change a number:
 

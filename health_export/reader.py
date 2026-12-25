@@ -321,10 +321,12 @@ def refuse_an_empty_result(totals):
     """A run that counted nothing has not worked, however well it was accounted for."""
     if not totals.records_read and not totals.workouts_read:
         raise Refused("the export holds no record and no workout")
-    reasons = by_reason(totals.records_skipped)
-    if totals.records_read and sum(reasons.values()) == totals.records_read:
-        raise Refused("all %d records were skipped, so nothing was written (%s)" % (
-            totals.records_read, in_words(reasons)))
+    name, read, skipped = "records", totals.records_read, by_reason(totals.records_skipped)
+    if not read:
+        name, read, skipped = "workouts", totals.workouts_read, by_reason(totals.workouts_skipped)
+    if sum(skipped.values()) == read:
+        raise Refused("all %d %s were skipped, so nothing was written (%s)" % (
+            read, name, in_words(skipped)))
 
 
 def in_words(counts):
