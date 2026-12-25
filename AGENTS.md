@@ -1,6 +1,6 @@
 # apple-health-export
 
-Will parse an Apple Health export; no parser here yet. See `README.md`.
+Parses an Apple Health export. See `README.md`.
 
 - No real health data, export files or outputs in this repository, ever.
 - Fixtures are invented only, with obviously fake names and values. Never cut one from a real export.

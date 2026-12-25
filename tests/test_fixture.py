@@ -1,4 +1,4 @@
-"""The invented fixture parses, and holds the records a parser will be written against."""
+"""The invented fixture parses and holds its three records."""
 
 import unittest
 import xml.etree.ElementTree as ET
