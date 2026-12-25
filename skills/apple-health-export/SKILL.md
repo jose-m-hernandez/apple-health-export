@@ -17,8 +17,11 @@ column and message, and `METHOD.md` says how the data is read and structured, an
 1. **It is private medical data.** Never put an export, or anything made from it, in this
    repository, an issue, a commit or a message to anyone else. Never publish or upload it unless the
    person asks for that, for that file and that place.
-2. **What you read goes to your AI provider.** The parser sends nothing anywhere, but every row you
-   open becomes part of this conversation. Say so before you open the first one.
+2. **Read nothing of theirs until they say yes.** The parser sends nothing anywhere, but whatever you
+   open goes to your AI provider and stays in this conversation and its log on the computer. That
+   covers the export, a listing of what is in the zip, `summary.json`, every table and the preview.
+   Step 5 asks. Until then, use only what the commands print, which is counts and reasons. Save
+   nothing about their health to your memory unless they ask you to.
 3. **Describe, never diagnose.** Say what the data holds. Don't say whether a number is healthy, what
    caused it or what to do about it. For that, point them to a clinician. If they describe an
    emergency, tell them to call their emergency number.
@@ -36,7 +39,7 @@ clinical records. Then let them choose a route. Suggest A when you run on their 
 
 | Route | Where the data goes | Size |
 |---|---|---|
-| **A. An AI agent on their own computer** (a coding agent or desktop app that can run commands there) | The export stays on the computer. Only what the agent reads goes to its provider | No upload, so no upload limit |
+| **A. An AI agent on their own computer** (a coding agent or desktop app that can run commands there) | The export stays on the computer, if it gets there without a cloud drive (step 3). Only what the agent reads goes to its provider | No upload, so no upload limit |
 | **B. They run the parser, then give a chat app the preview or a table** | The export stays on the computer. The files they attach go to that provider | Small files. Check the size of `daily.csv` |
 | **C. They upload the zip to a chat app that can run Python** | The whole export goes to that provider: routes, ECGs and birth date too | The app's limit. It also needs this repository's code |
 | **D. A cloud agent session** | The whole export goes to that provider's machine | Not confirmed |
@@ -50,8 +53,9 @@ directly. This skill doesn't cover that.
 ## 2. Try it on invented data
 
 Make a health folder outside this repository; suggest `~/health-data`. A folder that a cloud drive
-syncs would send the export there too. On a Mac, Desktop and Documents may be synced to iCloud, and
-the home folder itself is not. Then run the whole path once, so any problem with Python shows up
+or a backup service copies would send the export there too, and you can't tell that from its name. On
+a Mac, Desktop and Documents are often synced to iCloud. So ask which of these they use and whether
+it covers that folder. If it does, pick another one, or get a plain yes first. Then run the whole path once, so any problem with Python shows up
 before their data is involved. Skip this if `~/health-data/try` is there from an earlier time.
 
     mkdir -p ~/health-data/sources ~/health-data/built
@@ -75,13 +79,18 @@ go by what their screen says.
 1. Open **Health** and tap their picture or initials, at the top right.
 2. Scroll down, tap **Export All Health Data**, then **Export**.
 3. Wait with the app open. Years of data can take several minutes.
-4. Send it where step 1 said:
-   - **To a Mac:** AirDrop. It lands in Downloads.
-   - **To any computer:** Save to Files, in iCloud Drive or another drive they use, then download it
-     there. A copy stays in that drive until they delete it.
-   - **Straight to a chat app (route C):** Save to Files, then attach it in the app.
+4. Send it where step 1 said, without a cloud drive where you can:
+   - **To a Mac:** AirDrop. It goes straight there and lands in Downloads.
+   - **To another computer:** Save to Files, then a USB drive plugged into the iPhone, and copy it from
+     the drive.
+   - **To a chat app (route C):** Save to Files, choose **On My iPhone**, then attach it in the app. Files
+     may offer iCloud Drive first, so tell them to check the place before they tap Save.
 
-Don't suggest email: the zip is often too big, and copies stay in both mailboxes.
+**A cloud drive is a last resort, and needs their yes first.** If none of those works, ask in words
+like these and wait: "The other way is through iCloud Drive. That puts a copy of your whole Health
+export on Apple's servers until you delete it. Is that OK?" Name the drive they'd really use. A yes to
+route A is not a yes to this. Don't suggest email: the zip is often too big, and copies stay in both
+mailboxes.
 
 Copy the zip into `~/health-data/sources/` and never change it. Its name can differ, such as
 `exportar.zip`. If an earlier export there has the same name, add the date to the new one's. If the
@@ -97,21 +106,22 @@ and a new folder for every run, named with the date and a number:
     python3 -m health_export ~/health-data/sources/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
-Neither prints a health figure or the name of a kind of record. If one stops, `README.md` ("When it
-stops") has each message and what to do. Never edit the export to get past a refusal.
+Neither prints a health figure or the name of a kind of record, so you may read what they print. If
+one stops, `README.md` ("When it stops") has each message and what to do. Never edit the export to get
+past a refusal.
 
 ## 5. Ask who reads it, then check it
 
-The preview and the tables name the kinds of record in the export, and some can be sensitive. So
-before you open any of them, tell the person that what you read goes to your provider, and let them
-choose:
+The preview, `summary.json` and the tables name the kinds of record in the export, and some can be
+sensitive. So before you open any of them, tell the person that what you read goes to your provider
+and stays in this conversation and its log. Then ask which they want, and **wait for the answer.** No
+answer is a no.
 
 - **They open it alone.** Open the file for them; on a Mac, `open -e` and its path shows it as plain
-  text. Tell them that the parser has been tested on invented data only, that its "Is anything
-  missing?" and "Before you rely on it" come first, and that they shouldn't add two sources together,
-  read a day's sleep as a night, or read "none" as zero. Ask how the Health app check in the last
-  section went. Then go to step 7, ask which kinds of data they'd like to use, and open only those.
-- **You read it with them.** Go on here.
+  text. Ask them to start with its first two parts, "Before you rely on it" and "Is anything missing?".
+  Tell them not to add two sources together, read a day's sleep as a night, or read "none" as zero. Ask
+  how the Health app check in the first part went. Then go to step 7, ask which kinds of data they'd like to use, and open only those.
+- **You read it with them.** Only on their yes. Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:
 
@@ -123,19 +133,22 @@ Read the preview's "Is anything missing?", and tell them about each of these tha
 | things not read | what the export holds that no table does, such as workout distance and energy |
 | more than one UTC offset | one was expected, so days may be off |
 
-Always tell them this: **the parser has been tested on invented data only,** so a real export may
-hold something it misreads. Then ask them to compare one day of steps with the Health app. The
-preview's last section gives the day and each source's total. The app merges sources in its own way,
-so expect a total near the largest one or above it, and not above all of them together. If it is far
-outside that, stop relying on the tables and say so. In Health they'll find it under Steps, in the
+Always tell them this: **the parser was built and tested on invented data.** One real export is
+reported to have been read, with nothing skipped, but no comparison with the Health app is on record,
+so theirs may hold something it misreads. Then ask them to compare one day of steps with the Health app. The
+preview's first part gives the day and each source's total. How the app merges sources is not
+confirmed. Its total is likely to be near the largest one or above it, and not above all of them
+together. If it is far outside that, stop relying on the tables and say so. In Health they'll find it under Steps, in the
 view of a single day. If they can't check now, say the check was not
 run, carry on, and put that on anything you build.
 
 These traps change what a number means:
 
-- **Percent is a fraction in the tables.** `0.97` with the unit `%` is 97%. The preview converts it.
+- **Percent is a fraction in the tables,** as far as is known: `0.97` with the unit `%` is 97%. The
+  preview converts it, and leaves a value above 1 "as written". Give one of those as it stands.
 - **Never add sources together.** A phone and a watch count the same steps. The preview shows one
-  source, and another may be higher.
+  source for each figure, and another may be higher. A figure marked (2) comes from the second source
+  in the note below the table.
 - **Steps, distance and energy: use `sum`. Heart rate, blood oxygen and weight: use `average`, `min`
   and `max`.** For another type, look up whether Apple calls it cumulative or discrete.
 - **Time in bed covers the time asleep.** Don't add them.

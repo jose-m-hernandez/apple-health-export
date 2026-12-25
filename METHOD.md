@@ -44,8 +44,10 @@ no record was lost on the way. It doesn't show that the parser understood Apple'
 ### What the preview does
 
 [`preview`](docs/example-preview.md) is made from the five files alone, so it can hold nothing they
-don't. For each everyday type it shows one source: the one with the most days in the last stretch.
-The others are named and left out. Steps, distance and active energy show the day's sum, and heart
+don't. Each figure comes from one source: the one with the most days in the last stretch or, on a
+day it has nothing, the next one, marked with its number. So a watch replaced or a unit changed in
+the week leaves no false gap, and "none" means that no source has a reading. Sources are never added
+together, and every other one is named. Steps, distance and active energy show the day's sum, and heart
 rate, blood oxygen and weight the average, because Apple's documentation calls the first
 [cumulative](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/stepcount)
 and the others
@@ -54,15 +56,19 @@ Sleep is shown by stage. Every other type is only named, with a count and dates 
 
 ### What is known about Apple's format, and what is not
 
-No real export has been run through this. Until one has:
+Everything here was built and tested on invented data. On 2026-12-25 José's side reported, in
+[pull request 2](https://github.com/jose-m-hernandez/apple-health-export/pull/2), that one real export
+had been read with nothing skipped. No comparison with the Health app is on record. What is still
+open:
 
 | Point | How sure | What settles it |
 |---|---|---|
-| Percent values run from 0 to 1 | [Apple documents it](https://developer.apple.com/documentation/healthkit/hkunit/percent()) | settled |
-| Sleep stages overlap time in bed, and not each other | [Apple documents it](https://developer.apple.com/documentation/healthkit/hkcategoryvaluesleepanalysis) for one set of samples | two devices at once can still overlap |
+| Percent values run from 0 to 1 | [Apple documents it](https://developer.apple.com/documentation/healthkit/hkunit/percent()) for its programming interface, not for the export file. `preview` converts nothing above 1 | a blood oxygen row in a real `daily.csv` |
+| How the Health app's daily total relates to each source's | a guess: near the largest or above it, and not above the sum | one day compared, with two sources |
+| Sleep stages overlap time in bed, and not each other | [Apple documents it](https://developer.apple.com/documentation/healthkit/hkcategoryvaluesleepanalysis) for one set of samples in its programming interface | two devices at once can still overlap |
 | All dates share one UTC offset | two separate accounts of real exports; Apple doesn't document it | `utc_offsets_written` has one entry |
 | A record in a correlation or workout is also written on its own | a published copy of Apple's version 17 DTD says so | no skip reason ends "with no copy at the top level" |
-| Whether real exports hold exact repeats, and whether they are errors | unknown. They are counted and reported | `records_repeated` on a real run |
+| Whether an exact repeat is an error | unknown. The one real export held a few. They are counted and reported | a repeat looked up in the Health app |
 | Whether a category record can have no value | the DTD allows it; published samples all have one | "no value" in `records_skipped` |
 | The exact shape of the broken exports from iOS 16 | unknown. The test uses an invented one | one such file |
 

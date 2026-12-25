@@ -4,7 +4,8 @@ Turns the export from the iPhone's Health app into a few small tables: totals pe
 other categories, workouts, and a list of what the export holds. It runs on your own computer and
 sends nothing anywhere.
 
-It has been tested on invented data only, never on a real export. See [Status](#status).
+It was built and tested on invented data, and one real export is reported to have been read. See
+[Status](#status).
 
 - **To have an AI agent guide you** from the iPhone to first results, open it in this folder and ask
   it to follow [the skill](skills/apple-health-export/SKILL.md).
@@ -33,7 +34,10 @@ The start of `daily.csv` in there:
     1901-01-01,HKQuantityTypeIdentifierStepCount,FAKE Phone of Testy McFixture,count,1,111,111,111,111,
 
 **3. Export from the iPhone.** Open Health, tap your picture, then Export All Health Data. It can
-take several minutes. Send the zip to your computer with AirDrop, or save it to Files.
+take several minutes. Send the zip to your Mac with AirDrop, or save it to Files on a USB drive. Saving
+it to iCloud Drive or another synced folder puts a copy of all your health data with that company, and
+so does a synced folder on the computer. In the next step, `~/health-data` is such a folder only if
+you have set it up to sync.
 
 **4. Run it on your export**, with the time zone where you live:
 
@@ -69,8 +73,9 @@ How to read the numbers:
 - **`sum`, or `average`:** use `sum` for things that add up, like steps. For readings, like heart
   rate, use `average`, `min` and `max`. The average is a plain one: each record counts once, however
   long it lasted.
-- **`%` means a fraction.** Apple writes 97% as `0.97` with the unit `%`, and so do these files.
-  Multiply by 100.
+- **`%` means a fraction.** Apple documents its percent as running from 0 to 1, so 97% should read
+  `0.97` with the unit `%`. These files keep what the export says. Multiply by 100, after a look at
+  one of yours.
 - **Sources are never merged.** A phone and a watch both count steps, so adding their rows together
   counts some steps twice. Pick one source.
 - **Units are never mixed.** If a unit changed, you get a row for each. A record with no unit has a
@@ -85,13 +90,17 @@ How to read the numbers:
 
 ## The preview
 
-`preview` reads the five files and nothing else, and writes one Markdown file: whether anything is
-missing, what kinds of record there are, the last seven days of the everyday ones, sleep and the
-latest workouts.
+`preview` reads the five files and nothing else, and writes one Markdown file: what to know before you
+rely on it, whether anything is missing, what kinds of record there are, the last seven days of the
+everyday ones, sleep and the latest workouts.
 
-- It shows one source for each kind, the one with the most of those days, and names the others. It
-  never adds sources together.
-- It shows `%` values as percentages and rounds the numbers. A day with no row says `none`.
+- Each figure comes from one source, the one with the most of those days. Where that has nothing, the
+  next one is used, and its figure is marked `(2)` and so on, with the name below. Sources are never
+  added together, and the ones not shown are named.
+- A day says `none` only when no source has a reading.
+- It shows `%` values as percentages, unless one is above 1, and rounds the numbers.
+- A name from the export that could act as Markdown is shown as `code`, and unseen characters in it
+  are left out.
 - It stops if the files don't add up to what `summary.json` says was read, because then they are not
   from one run.
 - It names every kind of record in the export, so look before you share it.
@@ -184,8 +193,8 @@ Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
 
 ## Status
 
-Written from the export format and tested on invented data only. It has not been run on a real
-export. A published copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented
+Written from the export format and tested on invented data. One real export is reported to have been
+read, on 2026-12-25, with nothing skipped. No comparison with the Health app is on record. A published copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented
 records (344 MB of XML) used about 75 MB of memory; more days, types and sources use more.
 
 ## Rules for the parser (so it stays modular)

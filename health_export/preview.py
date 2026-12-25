@@ -4,6 +4,7 @@ import csv
 import json
 import os
 import re
+import unicodedata
 from collections import Counter
 from datetime import date, datetime
 
@@ -33,16 +34,26 @@ NOT_READ = {"Me": "your profile", "ActivitySummary": "activity rings",
             "WorkoutEvent": "pauses and laps of a workout", "WorkoutRoute": "workout routes",
             "MetadataEntry": "details an app attached",
             "Correlation": "groups such as a blood pressure pair"}
+NO_CHECK = "There is no full day of steps here to compare with the Health app. Compare another figure."
 GUARDED = re.compile(r"'[=+\-@\t\r\n]")
 
 
 def text(value, limit=60):
-    """Words from the export, made safe to show: they can hold no Markdown, HTML, link or new line."""
+    """Words from the export, made safe to show: they can hold no Markdown, HTML, link or new line.
+
+    A name with anything but letters, digits and plain punctuation goes in a code span, which reads
+    the same as plain text and lets nothing in it act.
+    """
     value = " ".join(str(value).split())
+    # Unseen characters go: one of them, U+202E, shows the rest of a line backwards.
+    value = "".join(letter for letter in value if unicodedata.category(letter)[0] != "C")
     if len(value) > limit:
         value = value[:limit - 3] + "..."
-    # A full stop stays only at the end of a word, or "www.x.y" would turn into a link.
-    return re.sub(r"[^\w \-',’()/%·.]|_|\.(?=\S)", lambda found: "&#%d;" % ord(found[0]), value)
+    if any(unicodedata.bidirectional(letter) in ("R", "AL") for letter in value):
+        value = "\u2068%s\u2069" % value  # a right-to-left name moves nothing beside it
+    if re.search(r"[^\w \-',’()/%·.\u2068\u2069:]|_|(?<!\d):|:(?!\d)|\.(?=\S)(?!\.)", value):
+        return "`%s`" % value.replace("`", "'").replace("|", "¦")
+    return value
 
 
 def plain(name):
@@ -51,8 +62,8 @@ def plain(name):
 
 
 def shown(value, unit=""):
-    if unit == "%":  # Apple writes 97% as 0.97
-        return shown(value * 100) + "%"
+    if unit == "%":  # Apple's percent runs from 0 to 1. A larger one is not converted on a guess.
+        return shown(value * 100) + "%" if abs(value) <= 1 else shown(value) + " as written"
     return format(value, ",.0f") if abs(value) >= 100 else format(value, ".3g")
 
 
@@ -86,12 +97,27 @@ def table(head, body):
     return "\n".join(lines)
 
 
-def busiest(groups, window):
-    """The one source to show: the most days in the window, then the most days of all.
+def ranked(groups, window):
+    """The sources, first the one with the most days in the window, then the most days of all."""
+    return sorted(groups, key=lambda key: (-len(groups[key].keys() & window), -len(groups[key]), key))
 
-    Sources are never added together, because a phone and a watch count the same steps.
+
+def fill(groups, order, window, show):
+    """One cell a day, each from one source: the first in the order that has the day.
+
+    Sources are never added together, because a phone and a watch count the same steps. But a day
+    says "none" only when no source has it: a watch may be replaced, or a unit changed, in the week.
     """
-    return max(sorted(groups), key=lambda key: (len(groups[key].keys() & window), len(groups[key])))
+    cells, used = [], set()
+    for day in window:
+        key = next((key for key in order if day in groups.get(key, ())), None)
+        if key is None:
+            cells.append("none")
+            continue
+        used.add(key)
+        place = order.index(key)
+        cells.append(show(groups[key][day], key) + (" (%d)" % (place + 1) if place else ""))
+    return cells, used
 
 
 def named(source, device):
@@ -99,20 +125,32 @@ def named(source, device):
     return "%s (%s)" % (source, text(device)) if device else source
 
 
-def left_out(groups, chosen):
-    """The other sources by name, so that an odd name is seen; two units of one source are two."""
-    others = [", ".join(filter(None, (named(key[0], key[-1]), *map(text, key[1:-1]))))
-              for key in sorted(groups) if key != chosen]
-    return "" if not others else ". Left out, never added in: " + some(others)
+def sources(order, used, unit_of=None):
+    """Where the cells come from, and every other source by name, so that an odd name is seen."""
+    def told(key):
+        unit = unit_of(key) if unit_of else ""
+        return named(key[0], key[-1]) + (", in %s" % unit if unit else "")
+    words = told(order[0])
+    others = ["(%d) %s" % (place, told(key)) for place, key in enumerate(order[1:], 2) if key in used]
+    if others:
+        words += ". Where that has nothing: " + "; ".join(others)
+    unused = [told(key) for key in order[1:] if key not in used]
+    if unused:
+        words += ". Also there, not shown: " + "; ".join(unused)
+    return words + (". They are never added together." if len(order) > 1 else ".")
 
 
-def last_days(dates, export_date, zone):
-    """The last days with data, ending before the day of the export, which is only part of a day."""
+def day_of_export(dates, export_date, zone):
+    """The day the export was made, which is only part of a day. Without it, the last day there is."""
     try:
-        exported = datetime.strptime(export_date or "", WHEN).astimezone(zone).date().isoformat()
+        return datetime.strptime(export_date or "", WHEN).astimezone(zone).date().isoformat()
     except (ValueError, OverflowError):
-        exported = None
-    end = date.fromisoformat(max([day for day in dates if exported and day < exported] or dates))
+        return max(dates)
+
+
+def last_days(dates, exported):
+    """The last days with data, ending before the day of the export where there is an earlier one."""
+    end = date.fromisoformat(max([day for day in dates if day < exported] or dates))
     first = max(end.toordinal() - DAYS + 1, date.fromisoformat(min(dates)).toordinal())
     return [date.fromordinal(day).isoformat() for day in range(first, end.toordinal() + 1)]
 
@@ -180,9 +218,12 @@ def build(folder):
 
     parts = ["# Preview of an Apple Health export",
              "Exported: %s. Days follow the time zone %s." % (
-                 text((summary["export_date"] or "date not given")[:10]), summary["time_zone"]),
+                 text(summary["export_date"][:10]) if summary["export_date"] else
+                 "the date is not given, so the last day with data is taken as that day",
+                 summary["time_zone"]),
              "This describes what the export holds. It is not medical advice, and it does not say "
              "whether a number is good or bad.",
+             "## Before you rely on it", "",  # filled in once the days are known
              "## Is anything missing?", "\n".join("- " + line for line in checks),
              "## What it holds"]
     kinds.sort(key=lambda kind: (-kind[1], kind[0]))
@@ -195,12 +236,13 @@ def build(folder):
     if len(kinds) > 10:
         parts.append("Also, in `types.csv`: %s." % ", ".join(plain(kind[0]) for kind in kinds[10:]))
 
-    check = "Compare a day or two with the Health app."
+    check = NO_CHECK
     dates = {day for groups in (*daily.values(), sleep) for days in groups.values() for day in days}
     if dates:
-        window = last_days(dates, summary["export_date"], zone)
+        exported = day_of_export(dates, summary["export_date"], zone)
+        window = last_days(dates, exported)
         parts += recent(daily, sleep, window)
-        check = one_day(daily[MEASURES[0][0]], window)
+        check = one_day(daily[MEASURES[0][0]], [day for day in window if day < exported])
     if workouts:
         parts += ["## Workouts", "%s in all. The latest:" % format(len(workouts), ","),
                   table(("Start", "What", "How long", "Source"), [
@@ -208,59 +250,85 @@ def build(folder):
                        ("%s %s" % (shown(float(row["duration"])), text(row["duration_unit"]))).strip()
                        if row["duration"] else "not given", named(row["source"], ""))
                       for row in workouts[:-6:-1]])]
-    parts += ["## Before you rely on it", "\n".join("- " + line for line in (
-        "This tool has been tested on invented data only, so a real export may hold something it "
-        "misreads.", check,
+    parts[parts.index("## Before you rely on it") + 1] = "\n".join("- " + line for line in (
+        "This tool was built and tested on invented data. One real export is reported to have been "
+        "read, with nothing skipped, but no comparison with the Health app is on record. Yours may "
+        "hold something it misreads.", check,
         "Every day follows %s, days spent elsewhere included." % summary["time_zone"],
-        "Numbers here are rounded. The tables have the full ones."))]
+        "Numbers here are rounded. The tables have the full ones."))
     return "\n\n".join(parts) + "\n"
 
 
-def one_day(groups, window):
-    """What to compare with the Health app: the last day with steps, as each source counted it."""
-    day = max((day for days in groups.values() for day in days if day in window), default=None)
+def one_day(groups, days):
+    """What to compare with the Health app: the last full day with steps, as each source counted it."""
+    day = max((day for found in groups.values() for day in found if day in days), default=None)
     if day is None:
-        return "Compare a day or two with the Health app."
+        return NO_CHECK
     found = sorted(((days[day], named(source, device)) for (source, _, device), days in groups.items()
                     if day in days), reverse=True)
-    told = some(["%s from %s" % (shown(total), name) for total, name in found])
+    words = "Compare a day with the Health app. For steps on %s, the export has %s." % (
+        day, "; ".join("%s from %s" % (shown(total), name) for total, name in found))
     if len(found) == 1:
-        return "Compare a day with the Health app. For steps on %s, the export has %s." % (day, told)
-    return ("Compare a day with the Health app. For steps on %s, the export has %s. The app merges them "
-            "in its own way, so expect a total near the largest or above it, and not above %s, which is "
-            "all of them together." % (day, told, shown(sum(total for total, _ in found))))
+        return words
+    return words + (" How the app merges them is not confirmed. Its total is likely to be near the largest "
+                    "or above it, and not above %s, which is all of them together." % shown(
+                        sum(total for total, _ in found)))
 
 
 def recent(daily, sleep, window):
     """The last days, one row a day. A day with no row says so: a gap is not a zero."""
     parts, inside = ["## The last days with data, %s to %s" % (window[0], window[-1]),
-                     "The day of the export is left out where there is an earlier one, because it is "
-                     "only part of a day."], set(window)
+                     "The day of the export is only part of a day, so it is left out where there is an "
+                     "earlier one. A number such as (2) after a figure says that it comes from another "
+                     "source, named below."], set(window)
     head, columns, notes = ["Day"], [], []
     for kind, label, column in MEASURES:
         groups = daily[kind]
-        if not any(days.keys() & inside for days in groups.values()):
+        if not groups:
             continue
-        source, unit, device = chosen = busiest(groups, inside)
-        unit_shown = "beats a minute" if unit == "count/min" else text(unit)
-        head.append(label if unit in ("", "%", "count") else "%s (%s)" % (label, unit_shown))
-        columns.append([shown(groups[chosen][day], unit) if day in groups[chosen] else "none"
-                        for day in window])
-        notes.append("- %s: the day's %s from %s%s." % (
-            label, "total" if column == "sum" else "average", named(source, device),
-            left_out(groups, chosen)))
+        if not any(days.keys() & inside for days in groups.values()):
+            notes.append("- %s: nothing in these days. The latest is from %s." % (
+                label, max(day for days in groups.values() for day in days)))
+            continue
+        order = ranked(groups, inside)
+        unit = order[0][1]
+
+        def units(key):
+            return "beats a minute" if key[1] == "count/min" else text(key[1])
+
+        def show(value, key):
+            other = units(key) if key[1] not in (unit, "%") else ""
+            return shown(value, key[1]) + (" " + other if other else "")
+
+        cells, used = fill(groups, order, window, show)
+        head.append(label if unit in ("", "%", "count") else "%s (%s)" % (label, units(order[0])))
+        columns.append(cells)
+        notes.append("- %s: the day's %s from %s" % (
+            label, "total" if column == "sum" else "average",
+            sources(order, used, units if len({key[1] for key in order}) > 1 else None)))
     if columns:
-        parts += [table(head, zip(window, *columns)), "\n".join(notes)]
+        parts.append(table(head, zip(window, *columns)))
+    if notes:
+        parts.append("\n".join(notes))
     if any(days.keys() & inside for days in sleep.values()):
-        chosen = busiest(sleep, inside)
-        found = {value for day in window for value in sleep[chosen].get(day, ())}
-        order = {"HKCategoryValueSleepAnalysis" + name: place for place, name in enumerate(SLEEP_ORDER)}
-        found = sorted(found, key=lambda value: (order.get(value, len(order)), value))
-        parts += ["### Sleep, by the day each piece began", table(
-            ["Day", *map(plain, found[:8])],
-            [(day, *(length(sleep[chosen][day][value]) if value in sleep[chosen].get(day, ()) else "none"
-                     for value in found[:8])) for day in window]),
-            "- From %s%s.\n- One night is split over two days here: what began before midnight is on "
-            "the first.%s" % (named(*chosen), left_out(sleep, chosen), "\n- Time in bed covers the time asleep, "
-                              "so don't add the two." if any("InBed" in value for value in found) else "")]
+        parts += nights(sleep, window)
     return parts
+
+
+def nights(sleep, window):
+    """Sleep has a cell for each day and stage, because one device may write only the time in bed."""
+    order, used, columns = ranked(sleep, set(window)), set(), []
+    places = {"HKCategoryValueSleepAnalysis" + name: place for place, name in enumerate(SLEEP_ORDER)}
+    values = sorted({value for days in sleep.values() for day in window for value in days.get(day, ())},
+                    key=lambda value: (places.get(value, len(places)), value))
+    for value in values:
+        groups = {key: {day: found[value] for day, found in days.items() if value in found}
+                  for key, days in sleep.items()}
+        cells, seen = fill(groups, order, window, lambda minutes, _: length(minutes))
+        columns.append(cells)
+        used |= seen
+    return ["### Sleep, by the day each piece began",
+            table(["Day", *map(plain, values)], zip(window, *columns)),
+            "- From %s\n- One night is split over two days here: what began before midnight is on the "
+            "first.\n- Don't add the cells of a day. Time in bed covers the time asleep, and two sources "
+            "can cover the same hours." % sources(order, used)]

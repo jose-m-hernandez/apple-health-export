@@ -64,8 +64,8 @@ class PreviewTest(unittest.TestCase):
                              steps(70, start=on(2), source=WATCH))
         self.assertIn("| 1901-01-01 | 500 |", words)
         self.assertIn("| 1901-01-02 | 600 |", words)
-        self.assertIn("from %s. Left out, never added in: %s, count." % (PHONE, WATCH), words)
-        self.assertIn("600 from %s, 70 from %s" % (PHONE, WATCH), words)
+        self.assertIn("from %s. Also there, not shown: %s. They are never added together." % (PHONE, WATCH), words)
+        self.assertIn("600 from %s; 70 from %s" % (PHONE, WATCH), words)
         self.assertIn("not above 670, which is all of them together", words)
         self.assertEqual(words.count("670"), 1)
 
@@ -74,6 +74,39 @@ class PreviewTest(unittest.TestCase):
         new = [steps(8, start=on(day, "1900-12"), source=WATCH) for day in range(25, 28)]
         words = self.preview(*old, *new)
         self.assertIn("the day's total from " + WATCH, words)
+
+    def test_a_device_replaced_in_the_week_leaves_no_gap(self):
+        def model(name, day, value):
+            return steps(value, start=on(day, "1900-12"), source=WATCH).replace(
+                " unit=", ' device="&lt;&lt;HKDevice: 0x1&gt;, name:FAKE, hardware:%s&gt;" unit=' % name)
+        words = self.preview(*(model("FAKE6,1", day, 600 + day) for day in range(9, 13)),
+                             *(model("FAKE7,3", day, 700 + day) for day in (12, 13, 15)))
+        self.assertIn("| 1900-12-12 | 612 |\n| 1900-12-13 | 713 (2) |\n| 1900-12-14 | none |\n"
+                      "| 1900-12-15 | 715 (2) |", words)
+        self.assertIn("(FAKE6,1). Where that has nothing: (2) %s (FAKE7,3)." % WATCH, words)
+
+    def test_a_unit_changed_in_the_week_leaves_no_gap(self):
+        def mass(day, value, unit):
+            return record("HKQuantityTypeIdentifierBodyMass", value, unit=unit, start=on(day))
+        words = self.preview(record("HKQuantityTypeIdentifierBodyMass", 111, unit="lb", start=on(30, "1900-12")),
+                             mass(1, 111, "lb"), mass(2, 55, "kg"))
+        self.assertIn("| Day | Weight (lb) |", words)
+        self.assertIn("| 1901-01-02 | 55 kg (2) |", words)
+
+    def test_sleep_from_two_devices_leaves_no_cell_empty_that_has_a_reading(self):
+        def piece(value, source, day):
+            return record("HKCategoryTypeIdentifierSleepAnalysis", "HKCategoryValueSleepAnalysis" + value,
+                          source=source, unit=None, start=on(day), end=on(day).replace("08:", "09:"))
+        words = self.preview(piece("AsleepCore", WATCH, 1), piece("AsleepCore", WATCH, 2),
+                             piece("InBed", PHONE, 1), piece("AsleepCore", PHONE, 1))
+        self.assertIn("| Day | In Bed | Asleep Core |", words)
+        self.assertIn("| 1901-01-01 | 1 h 00 min (2) | 1 h 00 min |\n| 1901-01-02 | none | 1 h 00 min |", words)
+        self.assertIn("two sources can cover the same hours", words)
+
+    def test_a_measure_with_nothing_in_the_week_says_when_it_was_last_seen(self):
+        words = self.preview(record("HKQuantityTypeIdentifierBodyMass", 99, unit="lb", start=on(1, "1900-11")),
+                             steps(5))
+        self.assertIn("- Weight: nothing in these days. The latest is from 1900-11-01.", words)
 
     def test_a_day_with_no_row_is_none_and_not_zero(self):
         words = self.preview(steps(500, start=on(30, "1900-12")), steps(0, start=on(1)))
@@ -86,6 +119,10 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("| Day | Steps | Heart rate (beats a minute) | Blood oxygen |", words)
         self.assertIn("| 1901-01-01 | 11 | 15 | 97% |", words)
 
+    def test_a_percent_above_one_is_not_converted(self):
+        words = self.preview(record("HKQuantityTypeIdentifierOxygenSaturation", 97, unit="%"))
+        self.assertIn("| 1901-01-01 | 97 as written |", words)
+
     def test_the_day_of_the_export_is_left_out_unless_it_is_the_only_one(self):
         # The invented export is dated 1901-01-04 00:00 UTC, which is still the 3rd at UTC-08:00.
         words = self.preview(steps(500, start=on(2)), steps(600, start=on(3)))
@@ -93,7 +130,17 @@ class PreviewTest(unittest.TestCase):
         self.assertNotIn("| 1901-01-03 | 600", words)
         shutil.rmtree(self.run_folder)
         self.out.unlink()
-        self.assertIn("| 1901-01-03 | 600 |", self.preview(steps(600, start=on(3))))
+        words = self.preview(steps(600, start=on(3)))
+        self.assertIn("| 1901-01-03 | 600 |", words)
+        self.assertIn("There is no full day of steps here to compare", words)
+
+    def test_without_an_export_date_the_last_day_is_taken_as_part_of_a_day(self):
+        path = self.folder / "undated.xml"
+        path.write_text("<HealthData>%s%s</HealthData>" % (steps(500, start=on(1)), steps(600, start=on(2))))
+        words = self.preview(path=path)
+        self.assertIn("Exported: the date is not given, so the last day with data is taken as that day.", words)
+        self.assertIn("For steps on 1901-01-01, the export has 500", words)
+        self.assertNotIn("| 1901-01-02 | 600", words)
 
     def test_what_is_missing_is_said_first(self):
         inner = '<Correlation type="FAKE">%s</Correlation>' % steps(9)
@@ -103,8 +150,9 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("1 record repeats another one exactly", words)
         self.assertIn("no copy where one was expected: 1.", words)
         self.assertIn("FAKERing (1)", words)
+        self.assertLess(words.index("Before you rely on it"), words.index("Is anything missing?"))
         self.assertLess(words.index("Is anything missing?"), words.index("What it holds"))
-        for word in ("not medical advice", "invented data only"):
+        for word in ("not medical advice", "tested on invented data", "no comparison with the Health app"):
             self.assertIn(word, words)
 
     def test_every_kind_of_record_is_named(self):
@@ -121,9 +169,26 @@ class PreviewTest(unittest.TestCase):
         name = "FAKE | [x](http://fake.example) &lt;b&gt; `code` www.fake.example *y* _z_&#10;# title"
         words = self.preview(steps(5, source=name))
         line = next(line for line in words.splitlines() if line.startswith("- Steps"))
-        for mark in ("|", "[", "](", "<", "`", "://", "www.fake", "*", "_"):
-            self.assertNotIn(mark, line)
+        # Nothing in a code span acts, so all of it must be inside one pair of backticks.
+        self.assertRegex(line, r"^- Steps: the day's total from `FAKE ¦ \[x\][^`|]*`\.$")
         self.assertNotIn("\n# title", words)
+
+    def test_an_app_name_with_a_dot_reads_as_it_is_written(self):
+        words = self.preview(steps(5, source="FAKESleep.app"))
+        self.assertIn("from `FAKESleep.app`.", words)
+        self.assertNotIn("&#", words)
+
+    def test_unseen_characters_in_a_name_cannot_turn_the_line_round(self):
+        words = self.preview(steps(5, source="FAKE\u202eab\u200bc"), steps(4, source="\u05d0\u05d1"))
+        self.assertIn("FAKEabc", words)
+        self.assertIn("\u2068\u05d0\u05d1\u2069", words)
+        for letter in "\u202e\u200b":
+            self.assertNotIn(letter, words)
+
+    def test_every_other_source_is_named(self):
+        words = self.preview(*(steps(5, source="FAKE %d" % number) for number in range(1, 9)))
+        for number in range(1, 9):
+            self.assertEqual(words.count("FAKE %d" % number), 2, number)  # the note and the check
 
     def test_a_guarded_cell_is_shown_without_its_quote(self):
         self.assertIn("from -FAKE", self.preview(steps(5, source="-FAKE")))
