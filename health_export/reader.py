@@ -1,6 +1,6 @@
 """Stream an Apple Health export into per-day totals. Nothing here writes a file."""
 
-import math
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -9,6 +9,12 @@ from datetime import datetime
 from xml.parsers import expat
 
 MEMBER = "apple_health_export/export.xml"
+# The attributes this tool reads. A DTD default would give one to a record that has none.
+ATTRIBUTES_USED = frozenset(("type", "value", "unit", "sourceName", "startDate", "endDate",
+                             "duration", "durationUnit", "workoutActivityType"))
+# ASCII only: float() alone also takes "1_000", spaces and the digits of other scripts.
+NUMBER = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?")
+LIMIT = 1e15
 
 
 class Refused(Exception):
@@ -19,23 +25,38 @@ class Skip(Exception):
     """One record or workout cannot be counted. The message is the reason it is counted under."""
 
 
-class NoEntities:
-    """Hands the XML parser each chunk only after checking it for an entity declaration."""
+class CheckedProlog:
+    """Hands the XML parser each chunk only after checking what its DTD declares."""
 
     def __init__(self, stream):
         self.stream = stream
         self.before_root = True
+        self.relies_outside = False
         self.check = expat.ParserCreate()
         # Tokens, not a text search: "<!ENTITY" inside a comment is not a declaration.
         self.check.DefaultHandler = self.token
+        self.check.AttlistDeclHandler = self.attribute_declared
+        self.check.NotStandaloneHandler = self.not_standalone
         self.check.StartElementHandler = self.root_reached
 
     def token(self, text):
         if self.before_root and text == "<!ENTITY":
             raise Refused("the file declares an XML entity")
 
+    def attribute_declared(self, element, name, kind, default, required):
+        if default and name in ATTRIBUTES_USED:
+            raise Refused("the file's DTD gives %s a default value" % name)
+
+    def not_standalone(self):
+        # From here the parser drops a reference it cannot resolve. Refused at the top element,
+        # so that an entity declared further down the DTD is still the reason given.
+        self.relies_outside = True
+        return 1
+
     def root_reached(self, name, attributes):
         self.before_root = False
+        if self.relies_outside:
+            raise Refused("the file's DTD relies on something outside the file")
 
     def read(self, size=-1):
         chunk = self.stream.read(size)
@@ -54,8 +75,11 @@ def xml_stream(path):
             yield stream
         return
     with zipfile.ZipFile(path) as archive:
-        if MEMBER not in archive.namelist():
+        copies = archive.namelist().count(MEMBER)
+        if not copies:
             raise Refused("the zip holds no " + MEMBER)
+        if copies > 1:  # open() would take the last one and say nothing
+            raise Refused("the zip holds %s more than once" % MEMBER)
         with archive.open(MEMBER) as stream:
             yield stream
 
@@ -76,11 +100,10 @@ def span(attributes):
 
 
 def number(text):
-    try:
-        value = float(text or "")
-    except ValueError:
+    if not NUMBER.fullmatch(text or ""):
         raise Skip("bad value")
-    if not math.isfinite(value):
+    value = float(text)
+    if not abs(value) <= LIMIT:  # infinity too: "1e999" matches the pattern
         raise Skip("bad value")
     return value
 
@@ -128,12 +151,27 @@ class Totals:
         except Skip as why:
             self.records_skipped[str(why)] += 1
 
-    def correlation(self, element):
-        # Apple writes each of these a second time at the top level; counting both doubles them.
-        repeats = len(element.findall("Record"))
-        if repeats:
-            self.records_read += repeats
-            self.records_skipped["repeated inside a correlation"] += repeats
+    def not_read(self, name, above):
+        """Count a record or workout that is below the top level or spelled another way.
+
+        name is "record" or "workout"; above holds the elements around it, inside HealthData.
+        The reason is fixed text: nothing from the file goes into it.
+        """
+        if "Correlation" in above:
+            # Apple writes each record a second time at the top level; counting both doubles it.
+            why = "repeated inside a correlation" if name == "record" else "inside a correlation"
+        elif "Workout" in above:
+            why = "inside a workout"
+        elif above:
+            why = "inside another element"
+        else:
+            why = "at the top level, not named exactly " + name.title()
+        if name == "record":
+            self.records_read += 1
+            self.records_skipped[why] += 1
+        else:
+            self.workouts_read += 1
+            self.workouts_skipped[why] += 1
 
     def workout(self, attributes):
         self.workouts_read += 1
@@ -155,22 +193,25 @@ class Totals:
 def read(path):
     totals = Totals()
     with xml_stream(path) as stream:
-        root, depth = None, 0
-        for event, element in ET.iterparse(NoEntities(stream), events=("start", "end")):
+        root, open_tags = None, []
+        for event, element in ET.iterparse(CheckedProlog(stream), events=("start", "end")):
             if event == "start":
                 if root is None:
-                    if element.tag != "HealthData":
+                    if element.tag != "HealthData":  # a namespace makes it "{...}HealthData"
                         raise Refused("not a Health export: the top element is not HealthData")
                     root = element
-                depth += 1
+                else:
+                    name = element.tag.rpartition("}")[2].lower()  # without any namespace
+                    as_read = len(open_tags) == 1 and element.tag in ("Record", "Workout")
+                    if name in ("record", "workout") and not as_read:
+                        totals.not_read(name, open_tags[1:])
+                open_tags.append(element.tag)
                 continue
-            depth -= 1
-            if depth != 1:
+            open_tags.pop()
+            if len(open_tags) != 1:
                 continue
             if element.tag == "Record":
                 totals.record(element.attrib)
-            elif element.tag == "Correlation":
-                totals.correlation(element)
             elif element.tag == "Workout":
                 totals.workout(element.attrib)
             elif element.tag == "ExportDate":

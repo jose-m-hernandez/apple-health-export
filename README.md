@@ -29,8 +29,16 @@ counts some steps twice. Units are never mixed either: if a unit changed, you ge
   time zone. A sleep segment that starts before midnight counts, whole, on that day.
 - `sum` is there for every number. For readings such as heart rate, use `average`, `min` and `max`.
 - A record with a bad value or date is counted in `summary.json`, not dropped silently.
+- Where a number is wanted (a value that goes into `daily.csv`, or a workout's duration), it must
+  be a plain one such as `72`, `-2.5` or `1.2e+3`, no larger than 1e15 either side of zero.
+  Anything else (`1_000`, a space, digits from another script, `inf`) is a bad value.
 - A record inside a correlation (a blood pressure pair, say) also appears on its own in the
-  export. It is counted once, and the inner copy is listed as skipped.
+  export. It is counted once, and the inner copy is listed as skipped. The tool does not check
+  that the copy on its own is there.
+- Only a `Record` or `Workout` directly under `HealthData`, spelled exactly so and in no XML
+  namespace, is read. Any other, in any letter case, is counted as skipped, and the reason says
+  where it was: in a correlation, in a workout, in another element, or at the top level under
+  another spelling.
 - A cell that starts with `=`, `+`, `-` or `@` and is not a number gets a leading `'`, so a
   spreadsheet does not run it.
 
@@ -40,8 +48,18 @@ routes, ECG files, and your profile (birth date and so on).
 ## What it refuses
 
 The files are readable only by you. Nothing is overwritten: if any of the five is already in the
-output folder, the run stops and names it. An output folder inside this repository is refused, and
-so is a file that declares an XML entity.
+output folder, the run stops and names it. An output folder inside this repository is refused.
+
+So is an export that:
+
+- has a top element other than `HealthData`, or one in an XML namespace;
+- declares an XML entity;
+- has a DTD that relies on something outside the file (an outside DTD, or a `%name;` reference),
+  because a reference could then vanish from a value without an error. A file that declares
+  `standalone="yes"` is read, and a reference it cannot resolve is an error;
+- has a DTD that gives a default to `type`, `value`, `unit`, `sourceName`, `startDate`,
+  `endDate`, `duration`, `durationUnit` or `workoutActivityType`;
+- is a zip holding `apple_health_export/export.xml` more than once.
 
 Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
 
