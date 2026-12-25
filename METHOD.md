@@ -100,7 +100,7 @@ for career records, and this is how they apply here.
 
 - CTR's CSV files start with a byte order mark, which helps Excel show accented names. These don't.
 - CTR guards a cell that starts with apostrophes and then `=`, so it always reads back exactly. Here,
-  a source named `'=x` is written as it is, and `preview` reads it back as `=x`.
+  a source named `'=x` is written as it is, and `preview` shows it as `=x`.
 - CTR grades every source (rule 3). Nothing here is graded.
 
 ### The shape of a ledger

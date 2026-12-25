@@ -33,7 +33,7 @@ The start of `daily.csv` in there:
     date,type,source,unit,count,sum,min,max,average,device
     1901-01-01,HKQuantityTypeIdentifierStepCount,FAKE Phone of Testy McFixture,count,1,111,111,111,111,
 
-**3. Export from the iPhone.** Open Health, tap your picture, then Export All Health Data. It can
+**3. Export from the iPhone.** These taps come from published guides. Open Health, tap your picture, then Export All Health Data. It can
 take several minutes. Send the zip to your Mac with AirDrop, or save it to Files on a USB drive. Saving
 it to iCloud Drive or another synced folder puts a copy of all your health data with that company, and
 so does a synced folder on the computer. In the next step, `~/health-data` is such a folder only if
@@ -83,7 +83,7 @@ How to read the numbers:
 - **`device` is the model**, such as `Watch7,3`, where the export gives it. An old and a new watch can
   have the same name, and their rows stay apart. Two with the same name and the same model, or with
   no model given, can't be told apart and are added together.
-- **Sleep rows overlap.** Time in bed covers the time asleep, so don't add the two.
+- **Sleep rows overlap.** Time in bed can cover the time asleep, so don't add the two.
 - **Long numbers are rounded** to 12 significant digits.
 - A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
   leading `'`, so a spreadsheet does not run it.
@@ -103,7 +103,7 @@ everyday ones, sleep and the latest workouts.
   are left out.
 - It stops if the files don't add up to what `summary.json` says was read, because then they are not
   from one run.
-- It names every kind of record in the export, so look before you share it.
+- It names the kinds of record in the export, so look before you share it.
 
 ## Days and time zones
 
@@ -167,6 +167,9 @@ is written last, so a folder without it is from a run that was cut off.
 |---|---|
 | `that is a folder` | give the zip, or the XML file in the folder |
 | `not overwriting` | give a new folder to `--out`, or a new file for `preview` |
+| `the output folder is a file` | give another name to `--out` |
+| `stopped before it finished` | run it again |
+| `one piece of the file is too large to read`, `the export cannot be read` | the file is damaged, or not like any this tool knows. Send it from the iPhone again, and report it, without the file, if that doesn't help |
 | `the output folder is inside this repository`, `the output file is inside this repository` | give one somewhere else, so no health data is committed |
 | `add --time-zone` | add it with the name of your zone, such as `--time-zone America/New_York` |
 | `no such time zone` | use a name such as `America/New_York` |
@@ -194,8 +197,9 @@ Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
 ## Status
 
 Written from the export format and tested on invented data. One real export is reported to have been
-read, on 2026-12-25, with nothing skipped. No comparison with the Health app is on record. A published copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented
-records (344 MB of XML) used about 75 MB of memory; more days, types and sources use more.
+read, on 2026-12-25, with nothing skipped. No comparison with the Health app is on record. A published
+copy of Apple's version 17 DTD is accepted. An export of 1,000,000 invented records (344 MB of XML)
+used about 75 MB of memory; more days, types and sources use more.
 
 ## Rules for the parser (so it stays modular)
 

@@ -31,9 +31,9 @@ This describes what the export holds. It is not medical advice, and it does not 
 | Blood Pressure Systolic | 1 | 1901-03-05 | 1901-03-05 |
 | Body Mass | 1 | 1901-03-07 | 1901-03-07 |
 
-## The last days with data, 1901-03-04 to 1901-03-10
+## The last days of everyday data, 1901-03-04 to 1901-03-10
 
-The day of the export is only part of a day, so it is left out where there is an earlier one. A number such as (2) after a figure says that it comes from another source, named below.
+The day of the export is only part of a day, so it is left out where there is an earlier one. A number such as (2) after a figure says that it comes from another source or unit, named below.
 
 | Day | Steps | Walking and running (km) | Heart rate (beats a minute) | Blood oxygen | Weight (lb) |
 | --- | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ The day of the export is only part of a day, so it is left out where there is an
 
 - From FAKE Watch of Testy McFixture (FAKEWatch2,2). Where that has nothing: (2) FAKE Phone of Testy McFixture (FAKEPhone1,1). They are never added together.
 - One night is split over two days here: what began before midnight is on the first.
-- Don't add the cells of a day. Time in bed covers the time asleep, and two sources can cover the same hours.
+- Don't add the cells of a day. Time in bed can cover the time asleep, and two sources can cover the same hours.
 
 ## Workouts
 

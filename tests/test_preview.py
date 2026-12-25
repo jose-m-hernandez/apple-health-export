@@ -138,7 +138,7 @@ class PreviewTest(unittest.TestCase):
         path = self.folder / "undated.xml"
         path.write_text("<HealthData>%s%s</HealthData>" % (steps(500, start=on(1)), steps(600, start=on(2))))
         words = self.preview(path=path)
-        self.assertIn("Exported: the date is not given, so the last day with data is taken as that day.", words)
+        self.assertIn("Exported: the date is not given or can't be read, so the last day with data is taken as that day.", words)
         self.assertIn("For steps on 1901-01-01, the export has 500", words)
         self.assertNotIn("| 1901-01-02 | 600", words)
 
@@ -154,6 +154,39 @@ class PreviewTest(unittest.TestCase):
         self.assertLess(words.index("Is anything missing?"), words.index("What it holds"))
         for word in ("not medical advice", "tested on invented data", "no comparison with the Health app"):
             self.assertIn(word, words)
+
+    def test_two_names_the_tables_guard_alike_keep_both_figures(self):
+        words = self.preview(steps(111, source="=FAKE"), steps(222, source="'=FAKEB"))
+        self.assertIn("222 from `=FAKEB`; 111 from `=FAKE`", words)
+
+    def test_the_export_date_is_shown_in_the_zone_the_days_follow(self):
+        path = self.folder / "travel.xml"
+        path.write_text('<HealthData><ExportDate value="1901-01-05 05:00:00 +0900"/>%s%s</HealthData>' % (
+            steps(500, start=on(3)), steps(600, start=on(4))))
+        words = self.preview(path=path)
+        self.assertIn("Exported: 1901-01-04.", words)
+        self.assertNotIn("| 1901-01-04 | 600", words)
+
+    def test_records_from_the_future_do_not_hide_the_real_days(self):
+        path = self.folder / "future.xml"
+        path.write_text("<HealthData>%s%s%s</HealthData>" % (steps(500, start=on(1)), steps(
+            600, start=on(2)), steps(7, start="2999-01-01 08:00:00 +0000")))
+        words = self.preview(path=path)
+        self.assertIn("| 1901-01-01 | 500 |", words)
+        self.assertIn("Some records are dated after the export.", words)
+
+    def test_a_reading_with_no_unit_says_so(self):
+        words = self.preview(
+            record("HKQuantityTypeIdentifierBodyMass", 70, unit="kg", start=on(31, "1900-12")),
+            record("HKQuantityTypeIdentifierBodyMass", 70, unit="kg"),
+            record("HKQuantityTypeIdentifierBodyMass", 155, unit=None, start=on(2)))
+        self.assertIn("| 1901-01-02 | 155 no unit given (2) |", words)
+
+    def test_old_sleep_and_a_very_long_name_are_not_lost(self):
+        words = self.preview(record("HKCategoryTypeIdentifierSleepAnalysis", "FAKE", unit=None,
+                                    start=on(1, "1900-11")), steps(5, source="FAKE" * 40000))
+        self.assertIn("Sleep: nothing in these days. The latest is from 1900-11-01.", words)
+        self.assertIn("FAKEF...", words)
 
     def test_every_kind_of_record_is_named(self):
         words = self.preview(*(record("HKQuantityTypeIdentifierFAKE%s" % letter, 5)

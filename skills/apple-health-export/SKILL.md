@@ -52,11 +52,12 @@ directly. This skill doesn't cover that.
 
 ## 2. Try it on invented data
 
-Make a health folder outside this repository; suggest `~/health-data`. A folder that a cloud drive
-or a backup service copies would send the export there too, and you can't tell that from its name. On
-a Mac, Desktop and Documents are often synced to iCloud. So ask which of these they use and whether
-it covers that folder. If it does, pick another one, or get a plain yes first. Then run the whole path once, so any problem with Python shows up
-before their data is involved. Skip this if `~/health-data/try` is there from an earlier time.
+Make a health folder outside this repository; suggest `~/health-data`. A folder that a cloud drive or
+a backup service copies would send the export there too, and you can't tell that from its name. On a
+Mac, Desktop and Documents are often synced to iCloud. So ask which of these they use and whether it
+covers that folder or Downloads. If it does, pick another one, or get a plain yes first. Then run the
+whole path once, so any problem with Python shows up before their data is involved. If
+`~/health-data/try` is there from an earlier time, skip the run and still ask that question:
 
     mkdir -p ~/health-data/sources ~/health-data/built
     python3 --version
@@ -80,11 +81,14 @@ go by what their screen says.
 2. Scroll down, tap **Export All Health Data**, then **Export**.
 3. Wait with the app open. Years of data can take several minutes.
 4. Send it where step 1 said, without a cloud drive where you can:
-   - **To a Mac:** AirDrop. It goes straight there and lands in Downloads.
-   - **To another computer:** Save to Files, then a USB drive plugged into the iPhone, and copy it from
-     the drive.
-   - **To a chat app (route C):** Save to Files, choose **On My iPhone**, then attach it in the app. Files
-     may offer iCloud Drive first, so tell them to check the place before they tap Save.
+   - **To a Mac:** AirDrop. It lands in Downloads and needs no cloud drive.
+   - **To another computer:** plug a USB drive into the iPhone, tap Save to Files, and choose **that
+     drive** as the place.
+   - **To a chat app (route C):** tap Save to Files, choose **On My iPhone** as the place, then attach it
+     in the app.
+
+   Save to Files may offer iCloud Drive first. Tell them before they tap it, so they check the place
+   shown before they tap Save.
 
 **A cloud drive is a last resort, and needs their yes first.** If none of those works, ask in words
 like these and wait: "The other way is through iCloud Drive. That puts a copy of your whole Health
@@ -94,8 +98,8 @@ mailboxes.
 
 Copy the zip into `~/health-data/sources/` and never change it. Its name can differ, such as
 `exportar.zip`. If an earlier export there has the same name, add the date to the new one's. If the
-browser unzipped it, use the XML file in the `apple_health_export` folder, whatever its name, but not
-the clinical copy, which ends in `_cda.xml`.
+browser unzipped it, ask them to look in the `apple_health_export` folder and tell you the name of the
+XML file that doesn't end in `_cda.xml`, and use that one. Don't list the folder yourself.
 
 ## 4. Run the parser and make the preview
 
@@ -107,7 +111,7 @@ and a new folder for every run, named with the date and a number:
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
 Neither prints a health figure or the name of a kind of record, so you may read what they print. If
-one stops, `README.md` ("When it stops") has each message and what to do. Never edit the export to get
+one stops, `README.md` ("When it stops") has the messages and what to do. Never edit the export to get
 past a refusal.
 
 ## 5. Ask who reads it, then check it
@@ -118,9 +122,12 @@ and stays in this conversation and its log. Then ask which they want, and **wait
 answer is a no.
 
 - **They open it alone.** Open the file for them; on a Mac, `open -e` and its path shows it as plain
-  text. Ask them to start with its first two parts, "Before you rely on it" and "Is anything missing?".
-  Tell them not to add two sources together, read a day's sleep as a night, or read "none" as zero. Ask
-  how the Health app check in the first part went. Then go to step 7, ask which kinds of data they'd like to use, and open only those.
+  text. Ask them to start with its first two parts, "Before you rely on it" and "Is anything
+  missing?". Tell them not to add two sources together, read a day's sleep as a night, or read "none"
+  as zero. Ask how the Health app check in the first part went. Then go to step 7 with general ideas.
+  To build one, ask which tables you may open, say what else each holds (`daily.csv` has every kind of
+  number together), and wait for a yes. Without one, write the script, run it without reading its
+  result, and let them look.
 - **You read it with them.** Only on their yes. Go on here.
 
 Read the preview's "Is anything missing?", and tell them about each of these that applies:
@@ -151,7 +158,7 @@ These traps change what a number means:
   in the note below the table.
 - **Steps, distance and energy: use `sum`. Heart rate, blood oxygen and weight: use `average`, `min`
   and `max`.** For another type, look up whether Apple calls it cumulative or discrete.
-- **Time in bed covers the time asleep.** Don't add them.
+- **Time in bed can cover the time asleep.** Don't add them.
 - **A row's day is the day the record began.** One night's sleep is split over two dates, so a day's
   sleep rows are not a night.
 - **A missing day is not a zero.** The watch may have been on its charger.

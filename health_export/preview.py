@@ -35,6 +35,7 @@ NOT_READ = {"Me": "your profile", "ActivitySummary": "activity rings",
             "MetadataEntry": "details an app attached",
             "Correlation": "groups such as a blood pressure pair"}
 NO_CHECK = "There is no full day of steps here to compare with the Health app. Compare another figure."
+UNSEEN = ("Cc", "Cf", "Cs", "Cn")
 GUARDED = re.compile(r"'[=+\-@\t\r\n]")
 
 
@@ -44,12 +45,17 @@ def text(value, limit=60):
     A name with anything but letters, digits and plain punctuation goes in a code span, which reads
     the same as plain text and lets nothing in it act.
     """
-    value = " ".join(str(value).split())
+    value = str(value)
+    if GUARDED.match(value):  # the writer puts one ' in front of a cell that a spreadsheet would run
+        value = value[1:]
+    given = " ".join(value.split())
     # Unseen characters go: one of them, U+202E, shows the rest of a line backwards.
-    value = "".join(letter for letter in value if unicodedata.category(letter)[0] != "C")
+    value = "".join(letter for letter in given if unicodedata.category(letter) not in UNSEEN).strip()
+    if given and not value:
+        return "(a name with nothing to see)"
     if len(value) > limit:
         value = value[:limit - 3] + "..."
-    if any(unicodedata.bidirectional(letter) in ("R", "AL") for letter in value):
+    if any(unicodedata.bidirectional(letter) in ("R", "AL", "AN") for letter in value):
         value = "\u2068%s\u2069" % value  # a right-to-left name moves nothing beside it
     if re.search(r"[^\w \-',’()/%·.\u2068\u2069:]|_|(?<!\d):|:(?!\d)|\.(?=\S)(?!\.)", value):
         return "`%s`" % value.replace("`", "'").replace("|", "¦")
@@ -88,8 +94,7 @@ def rows(folder, name):
         for row in reader:
             if None in row or None in row.values():
                 raise Refused("%s has a row with the wrong number of cells" % name)
-            # The writer puts one ' in front of a cell that a spreadsheet would run.
-            yield {key: cell[1:] if GUARDED.match(cell) else cell for key, cell in row.items()}
+            yield row  # as written: text() takes off the writer's quote, so no two names become one
 
 
 def table(head, body):
@@ -140,12 +145,18 @@ def sources(order, used, unit_of=None):
     return words + (". They are never added together." if len(order) > 1 else ".")
 
 
-def day_of_export(dates, export_date, zone):
-    """The day the export was made, which is only part of a day. Without it, the last day there is."""
+def day_of_export(export_date, zone):
+    """The day the export was made, in the zone the days follow, or None if the export gives none."""
     try:
         return datetime.strptime(export_date or "", WHEN).astimezone(zone).date().isoformat()
     except (ValueError, OverflowError):
-        return max(dates)
+        return None
+
+
+def last_likely(dates):
+    """In place of a day of export: the last day there is, but not one that is still to come."""
+    today = datetime.now().date().isoformat()
+    return max([day for day in dates if day <= today] or dates)
 
 
 def last_days(dates, exported):
@@ -197,7 +208,8 @@ def build(folder):
         raise Refused("no summary.json there: give the folder a finished run wrote")
     with open(os.path.join(folder, "summary.json"), encoding="utf-8") as handle:
         summary = json.load(handle)
-    zone = time_zone(summary["time_zone"])
+    exported = day_of_export(summary["export_date"], time_zone(summary["time_zone"]))
+    csv.field_size_limit(2 ** 31 - 1)  # the parser takes a name of any length
     kinds = [(row["type"], int(row["records"]), row["first_date"], row["last_date"])
              for row in rows(folder, "types.csv")]
     workouts = list(rows(folder, "workouts.csv"))
@@ -218,8 +230,8 @@ def build(folder):
 
     parts = ["# Preview of an Apple Health export",
              "Exported: %s. Days follow the time zone %s." % (
-                 text(summary["export_date"][:10]) if summary["export_date"] else
-                 "the date is not given, so the last day with data is taken as that day",
+                 exported or
+                 "the date is not given or can't be read, so the last day with data is taken as that day",
                  summary["time_zone"]),
              "This describes what the export holds. It is not medical advice, and it does not say "
              "whether a number is good or bad.",
@@ -239,9 +251,11 @@ def build(folder):
     check = NO_CHECK
     dates = {day for groups in (*daily.values(), sleep) for days in groups.values() for day in days}
     if dates:
-        exported = day_of_export(dates, summary["export_date"], zone)
+        exported = exported or last_likely(dates)
         window = last_days(dates, exported)
         parts += recent(daily, sleep, window)
+        if max(dates) > exported:
+            parts.append("Some records are dated after the export. They are in the tables, and not here.")
         check = one_day(daily[MEASURES[0][0]], [day for day in window if day < exported])
     if workouts:
         parts += ["## Workouts", "%s in all. The latest:" % format(len(workouts), ","),
@@ -277,10 +291,10 @@ def one_day(groups, days):
 
 def recent(daily, sleep, window):
     """The last days, one row a day. A day with no row says so: a gap is not a zero."""
-    parts, inside = ["## The last days with data, %s to %s" % (window[0], window[-1]),
+    parts, inside = ["## The last days of everyday data, %s to %s" % (window[0], window[-1]),
                      "The day of the export is only part of a day, so it is left out where there is an "
                      "earlier one. A number such as (2) after a figure says that it comes from another "
-                     "source, named below."], set(window)
+                     "source or unit, named below."], set(window)
     head, columns, notes = ["Day"], [], []
     for kind, label, column in MEASURES:
         groups = daily[kind]
@@ -294,7 +308,7 @@ def recent(daily, sleep, window):
         unit = order[0][1]
 
         def units(key):
-            return "beats a minute" if key[1] == "count/min" else text(key[1])
+            return "beats a minute" if key[1] == "count/min" else text(key[1]) or "no unit given"
 
         def show(value, key):
             other = units(key) if key[1] not in (unit, "%") else ""
@@ -312,6 +326,9 @@ def recent(daily, sleep, window):
         parts.append("\n".join(notes))
     if any(days.keys() & inside for days in sleep.values()):
         parts += nights(sleep, window)
+    elif sleep:
+        parts.append("Sleep: nothing in these days. The latest is from %s." % max(
+            day for days in sleep.values() for day in days))
     return parts
 
 
@@ -330,5 +347,5 @@ def nights(sleep, window):
     return ["### Sleep, by the day each piece began",
             table(["Day", *map(plain, values)], zip(window, *columns)),
             "- From %s\n- One night is split over two days here: what began before midnight is on the "
-            "first.\n- Don't add the cells of a day. Time in bed covers the time asleep, and two sources "
+            "first.\n- Don't add the cells of a day. Time in bed can cover the time asleep, and two sources "
             "can cover the same hours." % sources(order, used)]
