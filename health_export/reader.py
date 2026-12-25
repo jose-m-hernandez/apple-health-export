@@ -44,7 +44,7 @@ class CheckedProlog:
             raise Refused("the file declares an XML entity")
 
     def attribute_declared(self, element, name, kind, default, required):
-        if default and name in ATTRIBUTES_USED:
+        if default is not None and name in ATTRIBUTES_USED:  # "" is a default too
             raise Refused("the file's DTD gives %s a default value" % name)
 
     def not_standalone(self):
@@ -100,7 +100,9 @@ def span(attributes):
 
 
 def number(text):
-    if not NUMBER.fullmatch(text or ""):
+    if text is None:
+        raise Skip("no value")
+    if not NUMBER.fullmatch(text):
         raise Skip("bad value")
     value = float(text)
     if not abs(value) <= LIMIT:  # infinity too: "1e999" matches the pattern
@@ -132,6 +134,8 @@ class Totals:
             unit = attributes.get("unit")
             if kind.startswith("HKCategory") or (unit is None and not kind.startswith("HKQuantity")):
                 value = attributes.get("value")
+                if value is None:  # Apple's DTD makes it optional
+                    raise Skip("no value")
                 if not value:
                     raise Skip("bad value")
                 row = self.categories.setdefault((date, kind, source, value), [0, 0.0])

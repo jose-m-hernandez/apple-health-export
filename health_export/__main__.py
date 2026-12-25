@@ -38,7 +38,7 @@ def decimal(value):
 def cell(value):
     """Text a spreadsheet would run as a formula gets a leading quote; numbers stay as they are."""
     text = str(value)
-    if text.startswith(("=", "+", "-", "@")) and not NUMBER.fullmatch(text):
+    if text.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) and not NUMBER.fullmatch(text):
         return "'" + text
     return text
 

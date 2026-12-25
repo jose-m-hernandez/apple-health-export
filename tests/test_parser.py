@@ -134,6 +134,26 @@ class CommandTest(unittest.TestCase):
                          sorted("'" + mark + "FAKE" for mark in "=+-@"))
         self.assertEqual({row[5] for row in rows}, {"-2"})
 
+    def test_text_that_starts_with_a_tab_or_a_line_break_is_quoted(self):
+        out = self.summarise(*[steps(1, source="&#%d;=FAKE" % code) for code in (9, 10, 13)])
+        self.assertEqual(sorted(row[2] for row in self.rows(out, "daily.csv")),
+                         ["'\t=FAKE", "'\n=FAKE", "'\r=FAKE"])
+
+    def test_a_record_with_no_value_has_its_own_reason(self):
+        out = self.summarise(
+            steps(1), steps(1).replace(' value="1"', ""),
+            record("HKCategoryTypeIdentifierMindfulSession", "", unit=None).replace(' value=""', ""))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_skipped"], {"no value": 2})
+
+    def test_git_ignores_exports_and_outputs_under_any_name(self):
+        names = ["export.zip", "exportar.xml", "Export.xml", "\u5bfc\u51fa.xml", "summary.json", "daily.csv"]
+        if not (REPOSITORY / ".git").exists() or not shutil.which("git"):
+            self.skipTest("not a git checkout")
+        done = subprocess.run(["git", "-c", "core.quotepath=off", "check-ignore", *names],
+                              cwd=REPOSITORY, capture_output=True, encoding="utf-8")
+        self.assertEqual(done.stdout.split(), names)
+
     def test_zip_and_xml_give_the_same_output(self):
         plain = self.source(export(steps(10), steps(7, source=WATCH), mass(100, "lb")))
         zipped = self.folder / "export.zip"
@@ -176,7 +196,7 @@ class CommandTest(unittest.TestCase):
         out = self.folder / "out"
         for name in ("type", "value", "unit", "sourceName", "startDate", "endDate", "duration",
                      "durationUnit", "workoutActivityType"):
-            for given in ('"999999"', '#FIXED "999999"'):
+            for given in ('"999999"', '#FIXED "999999"', '""'):
                 dtd = "<!ATTLIST Record %s CDATA %s>" % (name, given)
                 done = self.run_command(self.source(export(steps(1), dtd=dtd)), out)
                 self.assert_refused(done, "gives %s a default value" % name)

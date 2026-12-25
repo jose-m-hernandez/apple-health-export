@@ -1,9 +1,11 @@
-# Export files and outputs never go in this repository.
-export*.zip
-export*.xml
+# Export files and outputs never go in this repository. An iPhone names the export in its own
+# language, so every zip and XML file is ignored, not only export.zip and export.xml.
+*.zip
+*.xml
 apple_health_export*/
 out/
 *.csv
+summary.json
 __pycache__/
 
 # Invented fixtures only: one fixture is allowed, by exact name. Every other
