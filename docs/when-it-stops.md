@@ -6,6 +6,7 @@ is written last, so a folder without it is from a run that was cut off.
 | Message | What to do |
 |---|---|
 | `that is a folder` | give the zip, or the XML file in the folder |
+| `No such file or directory` | check the path and the zip's real name |
 | `not overwriting` | give a new folder to `--out`, or a new file for `preview` |
 | `the output folder is a file` | give another name to `--out` |
 | `stopped before it finished` | run it again |
@@ -20,7 +21,7 @@ is written last, so a folder without it is from a run that was cut off.
 | `the zip holds more than one export` | give the XML file you want |
 | `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |
 | `no summary.json there` | give `preview` the folder that a finished run wrote |
-| `not from one run`, `not a table this tool wrote`, `the summaries cannot be read` | the files were changed or mixed: run the parser again into a new folder |
+| `not from one run`, `not a table this tool wrote`, `the summaries cannot be read`, `has a row with the wrong number of cells` | the files were changed or mixed: run the parser again into a new folder |
 
 It also refuses an export that could hide or change a number:
 

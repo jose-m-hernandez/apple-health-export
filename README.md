@@ -1,6 +1,6 @@
 # apple-health-export
 
-Turns the export from your iPhone's Health app into a few small tables: totals per day, sleep,
+Turns the export from your iPhone's Health app into a few small tables: totals per day, sleep and other categories,
 workouts, and a list of what the export holds. It is for anyone who wants to read, chart or build on
 their own health data, alone or with an AI agent. It is not medical advice.
 
@@ -21,18 +21,19 @@ flowchart TD
     preview --> you
     tables -.->|your choice| agent["AI agent or chat app<br/>what it reads goes to its provider"]
     preview -.->|your choice| agent
+    zip -.->|your choice: the whole export| agent
 ```
 
 ## Before you export
 
 The export holds everything in your Health app, with your birth date and, where you have them,
 workout routes, ECGs and clinical records. **Choose where it will go before you move it.** A cloud
-drive or a synced folder puts a copy with that company. Never put a real export, or anything made
+drive or a synced folder puts a copy of all your health data with that company. Never put a real export, or anything made
 from it, in this repository's folder.
 
 ## Try it on invented data
 
-You need Python 3.9 or later, git, and macOS or Linux.
+You need Python 3.9 or later, git, and macOS or Linux. There are no packages to install.
 
     git clone https://github.com/jose-m-hernandez/apple-health-export
     cd apple-health-export
@@ -68,7 +69,7 @@ Nothing is overwritten, so to run it again, use a new folder.
 | Page | What is in it |
 |---|---|
 | [The tables](docs/tables.md) | each file, its columns, and how to read the numbers |
-| [The preview](docs/preview.md) | what it shows; [an example from invented data](docs/example-preview.md) |
+| [The preview](docs/the-preview.md) | what it shows; [an example from invented data](docs/example-preview.md) |
 | [Check a run](docs/checking.md) | what was skipped or not read |
 | [When it stops](docs/when-it-stops.md) | each message and what to do |
 | [Days and time zones](docs/days-and-time-zones.md) | why it asks for `--time-zone` |

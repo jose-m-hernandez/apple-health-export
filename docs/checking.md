@@ -1,6 +1,6 @@
 # Check a run
 
-Nothing is meant to go missing without a trace. Look at `summary.json` before you trust a table:
+Nothing is meant to go missing without a trace. Look at `summary.json` before you trust a table (an AI agent asks first):
 
 | Field | What it tells you |
 |---|---|

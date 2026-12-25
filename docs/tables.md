@@ -20,9 +20,9 @@ The start of `daily.csv` from the invented three-record example used in the READ
 - **`sum`, or `average`:** use `sum` for things that add up, like steps. For readings, like heart
   rate, use `average`, `min` and `max`. The average is a plain one: each record counts once, however
   long it lasted.
-- **`%` means a fraction.** Apple documents the range 0 to 1 for its programming interface, not for
-  the export file, so 97% should read `0.97` with the unit `%`. These files keep what the export says.
-  Multiply by 100, after a look at one of yours.
+- **`%` means a fraction.** Apple documents the range 0 to 1 for its programming interface, so 97% should read
+  `0.97` with the unit `%`. It doesn't say so for the export file. These files keep what the export
+  says. Multiply by 100, after a look at one of yours.
 - **Sources are never merged.** A phone and a watch both count steps, so adding their rows together
   counts some steps twice. Pick one source.
 - **Units are never mixed.** If a unit changed, you get a row for each. A record with no unit has a
@@ -35,5 +35,5 @@ The start of `daily.csv` from the invented three-record example used in the READ
   that Excel shows accented names. Plain `utf-8` leaves the mark on the first column's name, and
   `row["date"]` is then not found. `utf-8-sig` also reads a table with no mark. `summary.json` has none.
 - **Long numbers are rounded** to 12 significant digits.
-- A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break, and is not a number, gets a
+- A cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed, and is not a number, gets a
   leading `'`, so a spreadsheet does not run it.

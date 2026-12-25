@@ -7,7 +7,7 @@ folder of this code; [the README](../README.md) shows how to get it.
 
     python3 -m health_export ~/Downloads/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
 
-The output folder is made for you. Use a new one for each run, because nothing is overwritten.
+The output folder is made for you. Use a new one for each run, because nothing is overwritten. A synced folder sends what is in it to that company: check that `~/health-data` is not one.
 
 - **The file:** the zip, under any name, or the XML file inside it. An iPhone names that file in its
   own language, such as `exportar.xml`. If your browser unzipped the download, give the `export.xml`
@@ -20,7 +20,7 @@ The output folder is made for you. Use a new one for each run, because nothing i
 
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
 
-[What the preview shows](preview.md).
+[What the preview shows](the-preview.md).
 
 **The files are yours now.** Sending any of them to an AI model for analysis is your choice. An agent
 or chat app that reads one sends what it reads to its model's provider.

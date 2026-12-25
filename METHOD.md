@@ -71,7 +71,7 @@ open:
 | Whether a category record can have no value | the DTD allows it; published samples all have one | "no value" in `records_skipped` |
 | The exact shape of the broken exports from iOS 16 | unknown. The test uses an invented one | one such file |
 
-When a real run settles a row, change it here, in the README and in the skill together, and in its pages under `docs/`.
+When a real run settles a row, change it here, in the README and in the skill together, and in the pages under `docs/`.
 
 ## Part 2. How data and ledgers are structured
 

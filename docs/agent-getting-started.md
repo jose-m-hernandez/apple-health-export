@@ -13,7 +13,7 @@ To walk a first-time person through it, step by step, follow
    model is their decision. Whatever you read goes to your model's provider and stays in this
    conversation and its log.
 2. **Ask before you read.** Name the files, say where what you read goes, and wait for a yes. No answer
-   is a no. A yes covers the files you named, in this conversation. A yes to run the parser is not a
+   is a no. A yes given before you have told them where it goes does not count: tell them, then ask again. A yes covers the files you named, in this conversation. A yes to run the parser is not a
    yes to read what it wrote.
 3. **Work from the schema on this page,** not from their files.
 4. **Keep it where it is.** Nothing of theirs goes into this repository, an issue, a commit or a
@@ -24,7 +24,7 @@ To walk a first-time person through it, step by step, follow
 7. **If you read something you had not asked for, say so at once:** what it was, and where it went.
 
 These are instructions. Nothing on this page stops an agent that ignores them. If you are the person
-and want a hard stop, set your agent to ask you before it reads your health folder.
+and want a hard stop, set your agent to ask you before it reads your health folder, your Downloads folder, or wherever the export is.
 
 ## Where private data can reach you
 
@@ -35,9 +35,10 @@ and want a hard stop, set your agent to ask you before it reads your health fold
 | What the parser and `preview` print | counts, reasons for skips and file paths | safe to read: no health value and no record type |
 | A listing of a run folder | five fixed names, and `preview.md` | safe |
 | `daily.csv`, `categories.csv`, `workouts.csv` | values; source names, which often hold the person's name; device models | ask first |
-| `types.csv`, `summary.json`, `preview.md` | which kinds of record exist, which alone can reveal a condition | ask first |
+| `types.csv`, `summary.json` | which kinds of record exist, which alone can reveal a condition | ask first |
+| `preview.md` | the last days' figures, sleep, workouts, source names, device models and the kinds of record | ask first |
 | The output and errors of a script you run on their data | can quote values | send both to files, and read only the exit code |
-| A search through file contents, over their home or health folder | pulls lines into your context | leave the health folder out |
+| A search through file contents, over their home or health folder | pulls lines into your context | leave out the health folder, Downloads, and wherever the export or an unzipped copy is |
 | An editor or app that attaches open files | can send a table you never asked for | ask them to close those files |
 | A chart, a dashboard, a screenshot | as private as the numbers in it | make it load nothing from outside, and don't view it without a yes |
 | A chat app or a cloud agent | the whole of what is uploaded | their choice. See [the upload limits](../skills/apple-health-export/references/upload-limits.md) |
@@ -60,9 +61,10 @@ use WSL. Run every command from the folder of this code.
 The parser prints `117 records read, 3 skipped`. If `~/health-data/try` is already there, skip these:
 nothing is overwritten.
 
-**Their export.** Before they make it, agree where it will go: a synced folder sends it to that company.
-Then [export from the iPhone](export-from-iphone.md), and run it with their time zone, their zip's real
-name and a new folder each time:
+**Their export.** Before they make it, agree where it will go: a synced folder sends it to that company. Ask whether a cloud drive or backup copies `~/health-data`.
+Then [export from the iPhone](export-from-iphone.md). Copy their zip into `~/health-data/sources/` and
+never change it. Ask them for the zip's name and folder. Don't list Downloads or any other folder of
+theirs to find it. Run it with their time zone, their zip's real name and a new folder each time:
 
     python3 -m health_export ~/health-data/sources/export.zip --out ~/health-data/runs/2026-12-25-01 --time-zone America/New_York
     python3 -m health_export preview ~/health-data/runs/2026-12-25-01 --out ~/health-data/runs/2026-12-25-01/preview.md
@@ -81,7 +83,7 @@ If it stops, see [When it stops](when-it-stops.md). The folder ends up like this
 2. Run it on the invented run, `~/health-data/try/run`, and read all you like.
 3. Run it on their run, with output and errors going to files:
 
-       python3 ~/health-data/built/steps.py ~/health-data/runs/2026-12-25-01 > ~/health-data/built/steps-2026-12-25-01.txt 2> ~/health-data/built/steps-errors.txt; echo $?
+       (umask 077; python3 ~/health-data/built/steps.py ~/health-data/runs/2026-12-25-01 > ~/health-data/built/steps-2026-12-25-01.txt 2> ~/health-data/built/steps-errors.txt); echo $?
 
 4. Tell them where the result is, and let them open it. If the exit code is not 0, ask before you open
    the errors file: it can quote a row.
@@ -98,9 +100,9 @@ totals = defaultdict(float)
 with open(sys.argv[1] + "/daily.csv", encoding="utf-8-sig", newline="") as handle:
     for row in csv.DictReader(handle):
         if row["type"] == "HKQuantityTypeIdentifierStepCount":
-            totals[row["date"], row["source"]] += float(row["sum"])
-for (date, source), steps in sorted(totals.items()):
-    print(date, source, int(steps))
+            totals[row["date"], row["source"], row["device"], row["unit"]] += float(row["sum"])
+for (date, source, device, unit), steps in sorted(totals.items()):
+    print(date, source, device, unit, int(steps))
 ```
 
 ## Schema
@@ -108,7 +110,7 @@ for (date, source), steps in sorted(totals.items()):
 A run folder holds five files, readable only by their owner. They carry no format version.
 
 **The four tables** are CSV with a header row and standard quoting. They start with a byte order mark, so
-open them with `encoding="utf-8-sig"`. A cell that starts with `=`, `+`, `-`, `@`, a tab or a line break,
+open them with `encoding="utf-8-sig"`. A cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed,
 and is not a number, has a leading `'`. Numbers are rounded to 12 significant digits. A date is a day in
 the `--time-zone` of the run.
 
@@ -117,8 +119,8 @@ the `--time-zone` of the run.
 | Column | Form | Meaning |
 |---|---|---|
 | `date` | `YYYY-MM-DD` | the day the records began |
-| `type` | text | Apple's name, such as `HKQuantityTypeIdentifierStepCount`, `HKQuantityTypeIdentifierHeartRate`, `HKQuantityTypeIdentifierBodyMass` |
-| `source` | text | the app or device that wrote the records |
+| `type` | text | Apple's name, such as `HKQuantityTypeIdentifierStepCount`, `HKQuantityTypeIdentifierHeartRate`, `HKQuantityTypeIdentifierBodyMass`, `HKQuantityTypeIdentifierDistanceWalkingRunning`, `HKQuantityTypeIdentifierActiveEnergyBurned`, `HKQuantityTypeIdentifierRestingHeartRate`, `HKQuantityTypeIdentifierOxygenSaturation` |
+| `source` | text, may be blank | the app or device that wrote the records |
 | `unit` | text, may be blank | such as `count`, `count/min`, `km`, `lb`, `%` |
 | `count` | whole number | records in this row |
 | `sum`, `min`, `max`, `average` | number | over those records |
@@ -131,7 +133,7 @@ the `--time-zone` of the run.
 | `date` | `YYYY-MM-DD` | the day the records began |
 | `type` | text | such as `HKCategoryTypeIdentifierSleepAnalysis` |
 | `source` | text | as above |
-| `value` | text | such as `HKCategoryValueSleepAnalysisInBed`, `...AsleepCore`, `...AsleepDeep`, `...AsleepREM`, `...Awake` |
+| `value` | text | such as `HKCategoryValueSleepAnalysisInBed`, `...AsleepCore`, `...AsleepDeep`, `...AsleepREM`, `...AsleepUnspecified`, `...Asleep`, `...Awake` |
 | `count` | whole number | records in this row |
 | `minutes` | number | their total length |
 | `device` | text, may be blank | as above |
@@ -143,7 +145,7 @@ the `--time-zone` of the run.
 | `start`, `end` | `YYYY-MM-DD HH:MM:SS +HHMM` | in the time zone of the run |
 | `activity_type` | text | such as `HKWorkoutActivityTypeRunning` |
 | `source` | text | as above |
-| `duration` | number, may be blank | as the export gives it |
+| `duration` | number, may be blank | the export's number, rounded to 12 significant digits like the others; the unit is not converted. A workout whose duration is not a number is skipped |
 | `duration_unit` | text, may be blank | such as `min` |
 | `device` | text, may be blank | as above |
 
