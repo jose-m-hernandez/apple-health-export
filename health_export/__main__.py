@@ -5,6 +5,7 @@ import csv
 import json
 import os
 import re
+import signal
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -105,6 +106,18 @@ def write(out, totals):
         raise
 
 
+def stopped(*_):
+    raise KeyboardInterrupt
+
+
+def stop_like_ctrl_c():
+    """A plain kill or a closed terminal ends Python on the spot, with half a set left behind."""
+    for name in ("SIGTERM", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number and signal.getsignal(number) is signal.SIG_DFL:  # nohup's choice stands
+            signal.signal(number, stopped)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m health_export",
                                      description="Summaries from an Apple Health export.")
@@ -115,6 +128,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     # An XML or decoding error can quote the file, so none of their own messages is printed.
     try:
+        stop_like_ctrl_c()
         out = os.path.realpath(args.out)
         check_destination(out)
         zone = None if args.time_zone is None else time_zone(args.time_zone)
@@ -129,6 +143,8 @@ def main(argv=None):
         problem = "the zip is damaged"
     except OSError as why:
         problem = "%s: %s" % (why.filename or "file error", why.strerror or type(why).__name__)
+    except KeyboardInterrupt:
+        problem = "stopped before it finished; no summary was left behind"
     except Exception as why:
         problem = "the export cannot be read (%s)" % type(why).__name__
     else:

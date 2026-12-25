@@ -484,6 +484,25 @@ class CommandTest(unittest.TestCase):
         self.assertEqual([path.name for path in out.iterdir()], ["types.csv"])
         self.assertEqual((out / "types.csv").read_text(), "FAKE earlier run\n")
 
+    def test_a_run_stopped_while_it_writes_leaves_nothing_and_shows_no_traceback(self):
+        # Sends itself the signal just before the third file, with two already written.
+        code = ("import os, signal, sys\n"
+                "from health_export import __main__ as command\n"
+                "real = command.create\n"
+                "def create(path, made):\n"
+                "    if path.endswith('workouts.csv'):\n"
+                "        os.kill(os.getpid(), getattr(signal, sys.argv[1]))\n"
+                "    return real(path, made)\n"
+                "command.create = create\n"
+                "sys.exit(command.main(sys.argv[2:]))\n")
+        source, out = self.source(export(steps(1))), self.folder / "out"
+        for name in ("SIGTERM", "SIGHUP", "SIGINT"):
+            done = subprocess.run([sys.executable, "-B", "-c", code, name, str(source), "--out", str(out)],
+                                  cwd=REPOSITORY, capture_output=True, text=True)
+            self.assert_refused(done, "stopped before it finished")
+            self.assertNotIn("Traceback", done.stderr)
+            self.assertEqual(list(out.iterdir()), [], name)
+
     def test_output_inside_the_repository_is_refused(self):
         inside = REPOSITORY / "made-by-the-test"
         self.addCleanup(shutil.rmtree, inside, True)
