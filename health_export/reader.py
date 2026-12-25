@@ -16,6 +16,7 @@ ATTRIBUTES_USED = frozenset(("type", "value", "unit", "sourceName", "startDate",
 # ASCII only: float() alone also takes "1_000", spaces and the digits of other scripts.
 NUMBER = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?")
 LIMIT = 1e15
+NO_TYPE = "(no type)"
 
 
 class Refused(Exception):
@@ -155,9 +156,10 @@ class Totals:
     def __init__(self):
         self.export_date = None
         self.records_read = 0
-        self.records_skipped = Counter()
+        self.records_skipped = Counter()  # (type, reason) -> how many
         self.workouts_read = 0
         self.workouts_skipped = Counter()
+        self.not_counted = Counter()  # what this tool does not read, by name -> how many
         self.daily = {}  # (date, type, source, unit) -> [count, sum, min, max]
         self.categories = {}  # (date, type, source, value) -> [count, seconds]
         self.types = {}  # type -> [records, first date, last date]
@@ -165,8 +167,8 @@ class Totals:
 
     def record(self, attributes):
         self.records_read += 1
+        kind = attributes.get("type")
         try:
-            kind = attributes.get("type")
             if not kind:
                 raise Skip("no type")
             start, end = span(attributes)
@@ -194,9 +196,9 @@ class Totals:
             seen[1] = min(seen[1], date)
             seen[2] = max(seen[2], date)
         except Skip as why:
-            self.records_skipped[str(why)] += 1
+            self.records_skipped[kind or NO_TYPE, str(why)] += 1
 
-    def not_read(self, name, above):
+    def not_read(self, name, attributes, above):
         """Count a record or workout that is below the top level or spelled another way.
 
         name is "record" or "workout"; above holds the elements around it, inside HealthData.
@@ -213,15 +215,18 @@ class Totals:
             why = "at the top level, not named exactly " + name.title()
         if name == "record":
             self.records_read += 1
-            self.records_skipped[why] += 1
+            self.records_skipped[attributes.get("type") or NO_TYPE, why] += 1
         else:
             self.workouts_read += 1
-            self.workouts_skipped[why] += 1
+            self.workouts_skipped[attributes.get("workoutActivityType") or NO_TYPE, why] += 1
 
     def workout(self, attributes):
         self.workouts_read += 1
+        # Distance and energy: attributes here in older exports, WorkoutStatistics in newer ones.
+        self.not_counted.update(name + " of a Workout" for name in attributes
+                                if name.startswith("total") and not name.endswith("Unit"))
+        activity = attributes.get("workoutActivityType")
         try:
-            activity = attributes.get("workoutActivityType")
             if not activity:
                 raise Skip("no type")
             start, _ = span(attributes)
@@ -232,7 +237,29 @@ class Totals:
                                   attributes.get("sourceName", ""), duration,
                                   attributes.get("durationUnit", "")))
         except Skip as why:
-            self.workouts_skipped[str(why)] += 1
+            self.workouts_skipped[activity or NO_TYPE, str(why)] += 1
+
+
+def by_reason(skipped):
+    """Skips by reason alone: fixed text, so it can be shown on the screen."""
+    reasons = Counter()
+    for (_, why), count in skipped.items():
+        reasons[why] += count
+    return reasons
+
+
+def refuse_an_empty_result(totals):
+    """A run that counted nothing has not worked, however well it was accounted for."""
+    if not totals.records_read and not totals.workouts_read:
+        raise Refused("the export holds no record and no workout")
+    reasons = by_reason(totals.records_skipped)
+    if totals.records_read and sum(reasons.values()) == totals.records_read:
+        raise Refused("all %d records were skipped, so nothing was written (%s)" % (
+            totals.records_read, in_words(reasons)))
+
+
+def in_words(counts):
+    return ", ".join("%s: %d" % pair for pair in sorted(counts.items()))
 
 
 def read(path):
@@ -248,8 +275,11 @@ def read(path):
                 else:
                     name = element.tag.rpartition("}")[2].lower()  # without any namespace
                     as_read = len(open_tags) == 1 and element.tag in ("Record", "Workout")
-                    if name in ("record", "workout") and not as_read:
-                        totals.not_read(name, open_tags[1:])
+                    if name not in ("record", "workout"):
+                        if not (len(open_tags) == 1 and element.tag == "ExportDate"):
+                            totals.not_counted[element.tag] += 1
+                    elif not as_read:
+                        totals.not_read(name, element.attrib, open_tags[1:])
                 open_tags.append(element.tag)
                 continue
             open_tags.pop()

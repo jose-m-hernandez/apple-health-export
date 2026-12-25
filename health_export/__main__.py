@@ -12,7 +12,7 @@ import zlib
 from pathlib import Path
 from xml.parsers import expat
 
-from .reader import Refused, malformed, read
+from .reader import Refused, by_reason, in_words, malformed, read, refuse_an_empty_result
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "summary.json")
@@ -66,6 +66,13 @@ def create(path, made):
     return open(descriptor, "w", encoding="utf-8", newline="")
 
 
+def nested(skipped):
+    tree = {}
+    for (kind, why), count in skipped.items():
+        tree.setdefault(kind, {})[why] = count
+    return tree
+
+
 def write(out, totals):
     os.makedirs(out, exist_ok=True)
     made = []
@@ -78,9 +85,12 @@ def write(out, totals):
         with create(os.path.join(out, "summary.json"), made) as handle:
             json.dump({"export_date": totals.export_date,
                        "records_read": totals.records_read,
-                       "records_skipped": totals.records_skipped,
+                       "records_skipped": by_reason(totals.records_skipped),
+                       "records_skipped_by_type": nested(totals.records_skipped),
                        "workouts_read": totals.workouts_read,
-                       "workouts_skipped": totals.workouts_skipped},
+                       "workouts_skipped": by_reason(totals.workouts_skipped),
+                       "workouts_skipped_by_type": nested(totals.workouts_skipped),
+                       "not_counted": totals.not_counted},
                       handle, indent=2, sort_keys=True)
             handle.write("\n")
     except BaseException:
@@ -100,6 +110,7 @@ def main(argv=None):
         out = os.path.realpath(args.out)
         check_destination(out)
         totals = read(args.export)
+        refuse_an_empty_result(totals)
         write(out, totals)
     except Refused as why:
         problem = str(why)
@@ -116,6 +127,9 @@ def main(argv=None):
             len(OUTPUTS), out,
             totals.records_read, sum(totals.records_skipped.values()),
             totals.workouts_read, sum(totals.workouts_skipped.values())))
+        for name, skipped in (("records", totals.records_skipped), ("workouts", totals.workouts_skipped)):
+            if skipped:
+                print("%s skipped: %s" % (name, in_words(by_reason(skipped))))
         return 0
     print("health_export: " + problem, file=sys.stderr)
     return 1

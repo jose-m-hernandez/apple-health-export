@@ -294,6 +294,46 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(self.rows(out, "daily.csv")[0][4:6], ["1", "100"])
         self.assertEqual(len(self.rows(out, "workouts.csv")), 1)
 
+    def test_every_element_that_is_not_read_is_counted_by_name(self):
+        out = self.summarise(
+            steps(5).replace("/>", '><MetadataEntry key="FAKE" value="FAKE"/></Record>'),
+            "<Recrod/>", "<FAKENewElement><FAKEPart/><FAKEPart/></FAKENewElement>",
+            '<ActivitySummary activeEnergyBurned="900"/>',
+            workout("<WorkoutStatistics/>").replace(
+                "<Workout ", '<Workout totalDistance="7" totalDistanceUnit="km" totalEnergyBurned="9" '))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["not_counted"], {
+            "MetadataEntry": 1, "Recrod": 1, "FAKENewElement": 1, "FAKEPart": 2,
+            "ActivitySummary": 1, "WorkoutStatistics": 1,
+            "totalDistance of a Workout": 1, "totalEnergyBurned of a Workout": 1})
+        self.assertEqual((summary["records_skipped"], summary["workouts_skipped"]), ({}, {}))
+
+    def test_a_skip_says_which_type_it_was(self):
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(
+            steps(1), steps("FAKEWORD"), mass("FAKEWORD", "lb"), mass("FAKEWORD", "lb"),
+            steps(1).replace("type=", "kind="), workout(duration="FAKEWORD"))), out)
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["records_skipped_by_type"], {
+            "HKQuantityTypeIdentifierStepCount": {"bad value": 1},
+            "HKQuantityTypeIdentifierBodyMass": {"bad value": 2},
+            "(no type)": {"no type": 1}})
+        self.assertEqual(summary["workouts_skipped_by_type"], {"FAKEActivity": {"bad value": 1}})
+        self.assertIn("records skipped: bad value: 3, no type: 1", done.stdout)
+        self.assertNotIn("HKQuantity", done.stdout)
+
+    def test_a_run_that_counts_nothing_is_an_error(self):
+        out = self.folder / "out"
+        bad = steps(1, start="1901-01-01 8:00:00 AM -0800")
+        for body, words in (((bad, bad, bad), "all 3 records were skipped, so nothing was written (bad date: 3)"),
+                            ((bad, workout()), "all 1 records were skipped"),
+                            (("<Recrod/>",), "no record and no workout")):
+            self.assert_refused(self.run_command(self.source(export(*body)), out), words)
+            self.assertFalse(out.exists())
+
+    def test_an_export_of_workouts_alone_is_read(self):
+        self.assertEqual(len(self.rows(self.summarise(workout()), "workouts.csv")), 1)
+
     def test_a_zip_holding_the_export_twice_is_refused(self):
         zipped = self.folder / "export.zip"
         with zipfile.ZipFile(zipped, "w") as archive:
