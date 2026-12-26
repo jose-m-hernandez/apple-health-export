@@ -142,7 +142,7 @@ Read the preview's "Is anything missing?", and tell them about each of these tha
 
 Always tell them this: **the parser was built and tested on invented data.** One real export is
 reported to have been read, with nothing skipped, but no comparison with the Health app is on record,
-so theirs may hold something it misreads. Then ask them to compare one day of steps with the Health app. The
+so theirs may hold something it misreads. Then ask them to compare one day of steps with the Health app. The tables file a night under the day it began; the Health app is reported to show it under the day it ends. The
 preview's first part gives the day and each source's total. How the app merges sources is not
 confirmed. Its total is likely to be near the largest one or above it, and not above all of them
 together. If it is far outside that, stop relying on the tables and say so. In Health they'll find it under Steps, in the
