@@ -29,7 +29,7 @@ The start of `daily.csv` from the invented three-record example used in the READ
   row with a blank one.
 - **`device` is the model**, such as `Watch7,3`, where the export gives it. An old and a new watch can
   have the same name, and their rows stay apart. Two with the same name and the same model, or with
-  no model given, can't be told apart and are added together.
+  no model given, can't be told apart and are added together. A model name that holds `:` is lost or cut short, so two such devices can also be added together.
 - **Sleep rows overlap.** Time in bed can cover the time asleep, so don't add the two.
 - **In a script, open the four tables as `utf-8-sig`** in Python. They start with a byte order mark, so
   that Excel shows accented names. Plain `utf-8` leaves the mark on the first column's name, and

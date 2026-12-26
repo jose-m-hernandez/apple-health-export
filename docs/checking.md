@@ -8,7 +8,7 @@ Nothing is meant to go missing without a trace. Look at `summary.json` before yo
 | `records_read`, `workouts_read` | every record and workout in the file, skipped ones included |
 | `records_skipped`, `workouts_skipped` | how many were skipped, by reason |
 | `records_skipped_by_type`, `workouts_skipped_by_type` | the same, for each type |
-| `records_repeated` | records that repeat another one exactly, by type |
+| `records_repeated` | records that repeat another one exactly (the creation date and app version are not compared), by type |
 | `not_counted` | everything else in the file, by name and how many |
 
 ## Reasons for a skip

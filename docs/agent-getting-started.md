@@ -36,7 +36,7 @@ and want a hard stop, set your agent to ask you before it reads your health fold
 | A listing of a run folder | five fixed names, and `preview.md` | safe |
 | `daily.csv`, `categories.csv`, `workouts.csv` | values; source names, which often hold the person's name; device models | ask first |
 | `types.csv`, `summary.json` | which kinds of record exist, which alone can reveal a condition | ask first |
-| `preview.md` | the last days' figures, sleep, workouts, source names, device models and the kinds of record | ask first |
+| `preview.md` | the last days' figures, sleep, workouts, source names, which can hold a person's name, device models and the kinds of record | ask first |
 | The output and errors of a script you run on their data | can quote values | send both to files, and read only the exit code |
 | A search through file contents, over their home or health folder | pulls lines into your context | leave out the health folder, Downloads, and wherever the export or an unzipped copy is |
 | An editor or app that attaches open files | can send a table you never asked for | ask them to close those files |
