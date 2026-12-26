@@ -19,7 +19,8 @@ FIXTURE = REPOSITORY / "tests" / "fixtures" / "invented-export.xml"
 WRITTEN = "Etc/GMT+8"  # UTC-08:00 all year, as most dates here are written
 PHONE = "FAKE Phone of Testy McFixture"
 WATCH = "FAKE Watch of Testy McFixture"
-FILES = ["categories.csv", "daily.csv", "summary.json", "types.csv", "workouts.csv"]
+FILES = ["activity.csv", "categories.csv", "daily.csv", "summary.json", "types.csv", "workouts.csv"]
+TABLES = [name for name in FILES if name != "summary.json"]
 
 
 def record(kind, value, source=PHONE, unit="count", start="1901-01-01 08:00:00 -0800", end=None):
@@ -40,6 +41,11 @@ def workout(body="", duration="1"):
     return ('<Workout workoutActivityType="FAKEActivity" duration="%s" '
             'startDate="1901-01-01 08:00:00 -0800" endDate="1901-01-01 09:00:00 -0800">%s</Workout>'
             % (duration, body))
+
+
+def activity(date="1901-01-01", **figures):
+    attributes = dict({} if date is None else {"dateComponents": date}, **figures)
+    return "<ActivitySummary %s/>" % " ".join('%s="%s"' % pair for pair in attributes.items())
 
 
 def outside(doctype, declaration='<?xml version="1.0"?>'):
@@ -98,7 +104,7 @@ class CommandTest(unittest.TestCase):
     def test_each_table_starts_with_one_byte_order_mark_and_the_json_with_none(self):
         name = "FAKE Tel\u00e9fono de Testy"
         out = self.summarise(steps(5, source=name))
-        for table in ("daily.csv", "categories.csv", "workouts.csv", "types.csv"):
+        for table in TABLES:
             written = (out / table).read_bytes()
             self.assertTrue(written.startswith(codecs.BOM_UTF8), table)
             self.assertEqual(written.count(codecs.BOM_UTF8), 1, table)
@@ -260,7 +266,10 @@ class CommandTest(unittest.TestCase):
     def test_a_dtd_default_for_a_counted_attribute_is_refused(self):
         out = self.folder / "out"
         for name in ("type", "value", "unit", "sourceName", "startDate", "endDate", "duration",
-                     "durationUnit", "workoutActivityType"):
+                     "durationUnit", "workoutActivityType", "dateComponents", "activeEnergyBurned",
+                     "activeEnergyBurnedGoal", "activeEnergyBurnedUnit", "appleMoveTime",
+                     "appleMoveTimeGoal", "appleExerciseTime", "appleExerciseTimeGoal",
+                     "appleStandHours", "appleStandHoursGoal"):
             for given in ('"999999"', '#FIXED "999999"', '""'):
                 dtd = "<!ATTLIST Record %s CDATA %s>" % (name, given)
                 done = self.run_command(self.source(export(steps(1), dtd=dtd)), out)
@@ -313,7 +322,7 @@ class CommandTest(unittest.TestCase):
     def test_every_element_that_is_not_read_is_counted_by_name(self):
         out = self.summarise(
             steps(5).replace("/>", '><MetadataEntry key="FAKE" value="FAKE"/></Record>'),
-            "<Recrod/>", "<FAKENewElement><FAKEPart/><FAKEPart/></FAKENewElement>",
+            "<Recrod/>", "<FAKENewElement><FAKEPart/><FAKEPart/><ActivitySummary/></FAKENewElement>",
             '<ActivitySummary activeEnergyBurned="900"/>',
             workout("<WorkoutStatistics/>").replace(
                 "<Workout ", '<Workout totalDistance="7" totalDistanceUnit="km" totalEnergyBurned="9" '))
@@ -323,6 +332,9 @@ class CommandTest(unittest.TestCase):
             "ActivitySummary": 1, "WorkoutStatistics": 1,
             "totalDistance of a Workout": 1, "totalEnergyBurned of a Workout": 1})
         self.assertEqual((summary["records_skipped"], summary["workouts_skipped"]), ({}, {}))
+        # The one at the top is read, and has no date; the one inside another element is not.
+        self.assertEqual((summary["activity_days_read"], summary["activity_days_skipped"]),
+                         (1, {"bad date": 1}))
 
     def test_a_skip_says_which_type_it_was(self):
         out = self.folder / "out"
@@ -344,7 +356,8 @@ class CommandTest(unittest.TestCase):
         for body, words in (((bad, bad, bad), "all 3 records were skipped, so nothing was written (bad date: 3)"),
                             ((bad, workout()), "all 1 records were skipped"),
                             ((workout(duration="FAKEWORD"),), "all 1 workouts were skipped"),
-                            (("<Recrod/>",), "no record and no workout")):
+                            (("<Recrod/>",), "no record and no workout"),
+                            ((activity(),), "no record and no workout")):
             self.assert_refused(self.run_command(self.source(export(*body)), out), words)
             self.assertFalse(out.exists())
 
@@ -434,9 +447,87 @@ class CommandTest(unittest.TestCase):
                             ("<<HKDevice: 0x1>, hardware:FAKE7,3, creation date:1901-01-01 00:00:00 +0000>",
                              "FAKE7,3"),
                             ("<<HKDevice: 0x1>, name:FAKE, hardware:, software:1>", ""),
-                            ("<<HKDevice: 0x1>, name:FAKE, model:0x7>", ""), ("FAKE", "")):
+                            ("<<HKDevice: 0x1>, name:FAKE, model:0x7>", ""), ("FAKE", ""),
+                            ("<<HKDevice: 0x1>, hardware:FAKE7,3, software:10.1>", "FAKE7,3"),
+                            ("<<HKDevice: 0x1>, hardware:Sensor:A, firmware:1>", "Sensor:A"),
+                            ("<<HKDevice: 0x1>, hardware:Sensor:B, localIdentifier:FAKE>", "Sensor:B"),
+                            ("<<HKDevice: 0x1>, hardware:Band, rev: A, UDIDeviceIdentifier:FAKE>",
+                             "Band, rev: A"),
+                            ("<<HKDevice: 0x1>, hardware:Band, rev: B>", "Band, rev: B"),
+                            ("<<HKDevice: 0x1>, hardware:X, sw-2:y>", "X, sw-2:y")):
             self.assertEqual(reader.hardware({"device": text}), model, text)
         self.assertEqual(reader.hardware({}), "")
+
+    def test_a_model_holding_a_colon_keeps_two_devices_apart(self):
+        def from_device(text, value):
+            return steps(value, source=WATCH).replace(
+                " sourceName", ' device="&lt;&lt;HKDevice: 0x1&gt;, %s&gt;" sourceName' % text)
+        out = self.summarise(
+            from_device("hardware:Sensor:A, software:1.0", 1),
+            from_device("hardware:Sensor:B, software:1.0", 2),
+            from_device("hardware:Band, rev: A", 3), from_device("hardware:Band, rev: B", 4),
+            # One device, updated: its software and the date the text was made are not its model.
+            from_device("hardware:FAKE7,3, software:10.1", 5),
+            from_device("hardware:FAKE7,3, software:11.0", 6),
+            from_device("hardware:FAKE7,3, creation date:1901-01-01 00:00:00 +0000", 7))
+        self.assertEqual([[row[5], row[9]] for row in self.rows(out, "daily.csv")],
+                         [["3", "Band, rev: A"], ["4", "Band, rev: B"], ["18", "FAKE7,3"],
+                          ["1", "Sensor:A"], ["2", "Sensor:B"]])
+
+    def test_a_unit_puts_a_record_in_the_daily_table_whatever_its_name(self):
+        kind = "FAKETypeIdentifierThing"
+        out = self.summarise(record(kind, 5, unit="FAKEunit"))
+        self.assertEqual(self.rows(out, "daily.csv"), [
+            ["1901-01-01", kind, PHONE, "FAKEunit", "1", "5", "5", "5", "5", ""]])
+        self.assertEqual(self.rows(out, "categories.csv"), [])
+
+    def test_activity_summaries_become_a_table_sorted_by_date(self):
+        every = dict(activeEnergyBurned="111.5", activeEnergyBurnedGoal="222",
+                     activeEnergyBurnedUnit="=FAKE", appleMoveTime="11", appleMoveTimeGoal="22",
+                     appleExerciseTime="33", appleExerciseTimeGoal="44", appleStandHours="5",
+                     appleStandHoursGoal="-6")
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(
+            steps(1), activity("1901-01-03", **every), activity("1901-01-02", appleStandHours="7"),
+            activity("1901-01-03", FAKEGoal="9"))), out)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertIn("; 3 activity summaries read, 0 skipped", done.stdout)
+        with open(out / "activity.csv", encoding="utf-8-sig", newline="") as handle:
+            self.assertEqual(list(csv.reader(handle)), [
+                ["date", "active_energy", "active_energy_goal", "active_energy_unit", "move_time",
+                 "move_time_goal", "exercise_time", "exercise_time_goal", "stand_hours",
+                 "stand_hours_goal"],
+                ["1901-01-02", "", "", "", "", "", "", "", "7", ""],
+                ["1901-01-03", "111.5", "222", "'=FAKE", "11", "22", "33", "44", "5", "-6"],
+                ["1901-01-03"] + [""] * 9])
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["format_version"], 1)
+        self.assertEqual((summary["activity_days_read"], summary["activity_days_skipped"]), (3, {}))
+        self.assertEqual(summary["not_counted"], {"FAKEGoal of an ActivitySummary": 1})
+
+    def test_a_bad_activity_summary_is_skipped_by_reason(self):
+        out = self.folder / "out"
+        done = self.run_command(self.source(export(
+            steps(1), activity(None), activity("1901-02-30"), activity("1901-1-5"), activity("19010105"),
+            activity("1901-01-05T00:00:00"), activity(appleStandHours="FAKEWORD"),
+            activity(activeEnergyBurnedGoal=""), activity())), out)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertIn("; 8 activity summaries read, 7 skipped", done.stdout)
+        self.assertIn("activity summaries skipped: bad date: 5, bad value: 2", done.stdout)
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["activity_days_skipped"], {"bad date": 5, "bad value": 2})
+        self.assertEqual([row[0] for row in self.rows(out, "activity.csv")], ["1901-01-01"])
+
+    def test_only_an_activity_summary_at_the_top_and_spelled_so_is_read(self):
+        out = self.summarise(
+            steps(1), "<Wrapper>%s</Wrapper>" % activity(), workout(body=activity()),
+            activity().replace("ActivitySummary", "activitysummary"),
+            activity().replace("<ActivitySummary", '<ActivitySummary xmlns="urn:fake"'))
+        summary = json.loads((out / "summary.json").read_text())
+        self.assertEqual(summary["activity_days_read"], 0)
+        self.assertEqual(summary["not_counted"], {
+            "Wrapper": 1, "ActivitySummary": 2, "activitysummary": 1, "{urn:fake}ActivitySummary": 1})
+        self.assertEqual(self.rows(out, "activity.csv"), [])
 
     def test_an_exact_repeat_is_reported_and_stays_in_the_total(self):
         out = self.folder / "out"
@@ -528,7 +619,7 @@ class CommandTest(unittest.TestCase):
         checking = (REPOSITORY / "docs" / "checking.md").read_text(encoding="utf-8")
         out = self.folder / "out"
         done = self.run_command(FIXTURE, out, "UTC")
-        for name in FILES[:2] + FILES[3:]:
+        for name in TABLES:
             header = (out / name).read_text(encoding="utf-8-sig").splitlines()[0]
             self.assertIn("| %s |" % header.replace(",", ", "), tables, name)
         for field in json.loads((out / "summary.json").read_text()):
@@ -542,7 +633,7 @@ class CommandTest(unittest.TestCase):
         out = self.folder / "out"
         done = self.run_command(FIXTURE, out, "UTC")
         self.assertEqual(done.returncode, 0, done.stderr)
-        for name in FILES[:2] + FILES[3:]:
+        for name in TABLES:
             header = (out / name).read_text(encoding="utf-8-sig").splitlines()[0].split(",")
             section = page.split("### `%s`" % name)[1].split("\n### ")[0]
             columns = [cell.strip(" `") for line in section.splitlines() if line.startswith("| `")

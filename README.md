@@ -1,7 +1,7 @@
 # apple-health-export
 
 Turns the export from your iPhone's Health app into a few small tables: totals per day, sleep and other categories,
-workouts, and a list of what the export holds. It is for anyone who wants to read, chart or build on
+workouts, daily activity, and a list of what the export holds. It is for anyone who wants to read, chart or build on
 their own health data, alone or with an AI agent. It is not medical advice.
 
 ## Your data, your choice
@@ -15,7 +15,7 @@ reads a file sends what it reads to its model's provider, so decide before it re
 flowchart TD
     phone["iPhone Health app"] -->|Export All Health Data| zip["export.zip<br/>private health data"]
     zip --> parser["parser, on your computer"]
-    parser --> tables["4 tables (CSV) and summary.json"]
+    parser --> tables["5 tables (CSV) and summary.json"]
     tables --> preview["preview.md<br/>a short summary"]
     tables --> you["You: read, chart, build"]
     preview --> you
@@ -42,7 +42,7 @@ You need Python 3.9 or later, git, and macOS or Linux. There are no packages to 
 
 The parser prints this line, and then `~/health-try` holds the tables and the preview:
 
-    wrote 5 files to /Users/you/health-try: 3 records read, 0 skipped; 0 workouts read, 0 skipped
+    wrote 6 files to /Users/you/health-try: 3 records read, 0 skipped; 0 workouts read, 0 skipped; 0 activity summaries read, 0 skipped
 
 Nothing is overwritten, so to run it again, use a new folder.
 
@@ -58,7 +58,7 @@ Nothing is overwritten, so to run it again, use a new folder.
 ## What has not been tested
 
 - It was written from the export format and tested on invented data. One real export is reported to
-  have been read, on 2026-12-25, with nothing skipped.
+  have been read, on 2026-12-25, with nothing skipped. That was before `activity.csv` was added.
 - No comparison with the Health app is on record.
 - The tables have not been tried in Excel.
 - The iPhone steps come from published guides and have not been checked on a phone.

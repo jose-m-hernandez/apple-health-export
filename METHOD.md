@@ -23,30 +23,32 @@ counts what it left out. It never guesses.
    be gigabytes.
 4. **Place it on a day.** By two accounts, an iPhone writes every date in its UTC offset at the moment
    of export, so January's records in a July export are an hour out. Each moment is put back on the
-   calendar of the zone given with `--time-zone`. A record counts, whole, on the day it starts.
+   calendar of the zone given with `--time-zone`. A record counts, whole, on the day it starts, so a
+   night that crosses midnight can sit on two days. The Health app is reported to show a night under
+   the day it ends. An activity summary names a date and no time, and is kept as written.
 5. **Sort it into a table.** A number goes to `daily.csv`, and a named state, such as a sleep stage,
-   to `categories.csv`. Workouts keep one row each.
+   to `categories.csv`. Workouts and activity summaries keep one row each.
 6. **Keep apart what differs.** Rows are split by source, unit and device model. A phone and a watch
    both count steps, so adding them would count some twice.
 7. **Count what is left.** Every skip has a type and a reason, and every element that is not read is
    listed by name.
-8. **Write all five files or none.** `summary.json` is last, so a folder without it is from a run that
+8. **Write all six files or none.** `summary.json` is last, so a folder without it is from a run that
    was cut off.
 
 ### The sum that must balance
 
     records_read = the records column of types.csv + everything in records_skipped
 
-`preview` checks this, and the same for workouts, and refuses files that don't balance. It shows that
+`preview` checks this, and the same for workouts and activity summaries, and refuses files that don't balance. It shows that
 no record was lost on the way. It doesn't show that the parser understood Apple's format.
 
 ### What the preview does
 
-[`preview`](docs/example-preview.md) is made from the five files alone, so it can hold nothing they
-don't. Each figure comes from one source: the one with the most days in the last stretch or, on a
+[`preview`](docs/example-preview.md) is made from the six files alone, so it can hold nothing they
+don't. It shows no figure from `activity.csv`. Each figure comes from one source: the one with the most days in the last stretch or, on a
 day it has nothing, the next one, marked with its number. So a watch replaced or a unit changed in
 the week leaves no false gap, and "none" means that no source has a reading. Sources are never added
-together, and every other one is named. Steps, distance and active energy show the day's sum, and heart
+together, and every other one is named, those with nothing in the days shown apart from the rest. Steps, distance and active energy show the day's sum, and heart
 rate, blood oxygen and weight the average, because Apple's documentation calls the first
 [cumulative](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/stepcount)
 and the others
@@ -57,8 +59,8 @@ Sleep is shown by stage. Every other type is only named, with a count and dates 
 
 Everything here was built and tested on invented data. On 2026-12-25 José's side reported, in
 [pull request 2](https://github.com/jose-m-hernandez/apple-health-export/pull/2), that one real export
-had been read with nothing skipped. No comparison with the Health app is on record. What is still
-open:
+had been read with nothing skipped. That was before `activity.csv` was added. No comparison with the
+Health app is on record. What is still open:
 
 | Point | How sure | What settles it |
 |---|---|---|
@@ -70,6 +72,7 @@ open:
 | Whether an exact repeat is an error | unknown. The one real export held a few. They are counted and reported | a repeat looked up in the Health app |
 | Whether a category record can have no value | the DTD allows it; published samples all have one | "no value" in `records_skipped` |
 | The exact shape of the broken exports from iOS 16 | unknown. The test uses an invented one | one such file |
+| The names of the two move-time figures in an activity summary, `appleMoveTime` and `appleMoveTimeGoal` | they follow Apple's programming interface and have not been seen in an export. The other names in `activity.csv` were seen in a public sample export | one export that has them. A wrong name shows in `not_counted`, "of an ActivitySummary" |
 
 When a real run settles a row, change it here, in the README and in the skill together, and in the pages under `docs/`.
 
@@ -89,7 +92,7 @@ for career records, and this is how they apply here.
 | Keep two clocks: what is true now, and what the record said on a date | CTR `METHOD.md`, rule 4 | One folder a run, so an earlier answer can be looked up |
 | Test before you trust, with a case that must be caught | CTR `METHOD.md`, rule 6 | Invented exports with planted faults |
 | The person's originals are kept and never changed | CTR `docs/specs/storage.md`, section 2 | The zip is only read |
-| Tables are CSV with a header, one row a line, and no cell a spreadsheet would run | CTR `docs/specs/storage.md`, section 4 | The four tables, with the differences below |
+| Tables are CSV with a header, one row a line, and no cell a spreadsheet would run | CTR `docs/specs/storage.md`, section 4 | The five tables, with the differences below |
 | A missing feed is never a zero, and a refusal never shows a guess | [career-desk](https://github.com/jose-m-hernandez/career-desk) `README.md` | A gap in the preview says "none" |
 | Invented data only, with obviously fake names and values | `AGENTS.md` here | Fixtures, examples and tests |
 | Standard library only, one command, and the caller gives every path | `docs/developing.md` here, "Rules for the parser" | `preview` is part of the same command |
@@ -101,7 +104,9 @@ should open them as `utf-8-sig`. José chose this on 2026-12-25.
 **Two of CTR's rules are left out for now,** decided the same day:
 
 - CTR guards a cell that starts with apostrophes and then `=`, so it always reads back exactly. Here,
-  a source named `'=x` is written as it is, and `preview` shows it as `=x`.
+  a source named `'=x` is written as it is, and `preview` shows it as `=x`. A source named `=x` is then
+  written the same way, so where there are two rows for one day, and for sleep one stage, `preview`
+  keeps them apart, as two sources.
 - CTR grades every source (rule 3). Nothing here is graded.
 
 ### The shape of a ledger
@@ -130,7 +135,7 @@ José settled both of these on 2026-12-25.
 health-data/
     try/                  the trial on invented data
     sources/              each export zip, as it came, never changed
-    runs/2026-12-25-01/   the five files and preview.md from one run
+    runs/2026-12-25-01/   the six files and preview.md from one run
     built/                images, dashboards and apps made from a run
     ledger.csv            once there is something to record
 ```

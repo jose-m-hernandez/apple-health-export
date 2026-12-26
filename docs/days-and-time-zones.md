@@ -11,4 +11,6 @@ was exported. Workout times are shown in that zone too.
 
 - It is one zone for the whole export. Days spent elsewhere are still counted by the zone you give.
 - `utc_offsets_written` in `summary.json` lists the offsets the export was written in.
-- A record that crosses midnight counts, whole, on the day it starts. That includes sleep.
+- A record that crosses midnight counts, whole, on the day it starts. That includes sleep, and the
+  Health app is reported to show a night under the day it ends.
+- An activity summary names a date and no time, so `activity.csv` keeps it as written.

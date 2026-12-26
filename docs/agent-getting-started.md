@@ -33,8 +33,9 @@ and want a hard stop, set your agent to ask you before it reads your health fold
 | The export zip | everything: birth date, workout routes, ECGs, clinical records | give its path to the parser. Don't open, unzip, list or search it |
 | An unzipped `apple_health_export` folder | the same, and file names that carry dates | don't list it. Ask the person for the XML file's name |
 | What the parser and `preview` print | counts, reasons for skips and file paths | safe to read: no health value and no record type |
-| A listing of a run folder | five fixed names, and `preview.md` | safe |
+| A listing of a run folder | six fixed names, and `preview.md` | safe |
 | `daily.csv`, `categories.csv`, `workouts.csv` | values; source names, which often hold the person's name; device models | ask first |
+| `activity.csv` | health figures day by day: energy burned, exercise, standing, and their goals | ask first |
 | `types.csv`, `summary.json` | which kinds of record exist, which alone can reveal a condition | ask first |
 | `preview.md` | the last days' figures, sleep, workouts, source names, which can hold a person's name, device models and the kinds of record | ask first |
 | The output and errors of a script you run on their data | can quote values | send both to files, and read only the exit code |
@@ -74,7 +75,7 @@ If it stops, see [When it stops](when-it-stops.md). The folder ends up like this
     health-data/
         try/                  the trial on invented data
         sources/              each export zip, as it came, never changed
-        runs/2026-12-25-01/   the five files and preview.md from one run
+        runs/2026-12-25-01/   the six files and preview.md from one run
         built/                scripts, and what they make
 
 ## Write code without reading their data
@@ -93,8 +94,13 @@ A `steps.py` to start from:
 ```python
 """Steps per day, source, device and unit, from one run folder."""
 import csv
+import json
 import sys
 from collections import defaultdict
+
+with open(sys.argv[1] + "/summary.json", encoding="utf-8") as handle:
+    if json.load(handle).get("format_version") != 1:
+        sys.exit("steps.py reads format_version 1, and this run has another")
 
 totals = defaultdict(float)
 with open(sys.argv[1] + "/daily.csv", encoding="utf-8-sig", newline="") as handle:
@@ -107,12 +113,17 @@ for (date, source, device, unit), steps in sorted(totals.items()):
 
 ## Schema
 
-A run folder holds five files, readable only by their owner. They carry no format version.
+A run folder holds six files, readable only by their owner. `summary.json` carries their
+`format_version`, 1, which goes up whenever a file or a column is added, renamed, removed or changes
+meaning. Check it in a script before you read a table.
 
-**The four tables** are CSV with a header row and standard quoting. They start with a byte order mark, so
+**The five tables** are CSV with a header row and standard quoting. They start with a byte order mark, so
 open them with `encoding="utf-8-sig"`. A cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed,
 and is not a number, has a leading `'`. Numbers are rounded to 12 significant digits. A date is a day in
 the `--time-zone` of the run.
+
+A record that is not a category and carries a unit goes to `daily.csv` with that unit, even when its
+name does not begin `HKQuantity`.
 
 ### `daily.csv`: one row per date, type, source, unit and device, for numbers
 
@@ -157,12 +168,31 @@ the `--time-zone` of the run.
 | `records` | whole number | records of this type in the other tables |
 | `first_date`, `last_date` | `YYYY-MM-DD` | the first and last day it has |
 
+### `activity.csv`: one row per activity summary, sorted by date
+
+Apple writes a summary for a day. A date given twice appears twice. A figure the export does not give
+is blank. These are health figures: read it only on their yes.
+
+| Column | Form | Meaning |
+|---|---|---|
+| `date` | `YYYY-MM-DD` | the date as the export writes it, with no time zone conversion |
+| `active_energy` | number, may be blank | active energy burned |
+| `active_energy_goal` | number, may be blank | the goal for it |
+| `active_energy_unit` | text, may be blank | such as `kcal` |
+| `move_time` | number, may be blank | move time, as the export gives it, with no unit |
+| `move_time_goal` | number, may be blank | the goal for it |
+| `exercise_time` | number, may be blank | exercise time, as the export gives it, with no unit |
+| `exercise_time_goal` | number, may be blank | the goal for it |
+| `stand_hours` | number, may be blank | hours with standing |
+| `stand_hours_goal` | number, may be blank | the goal for it |
+
 ### `summary.json`: the whole run
 
 The shape, with invented values:
 
 ```json
 {
+  "format_version": 1,
   "export_date": "1901-03-11 09:00:00 -0800",
   "time_zone": "America/Los_Angeles",
   "utc_offsets_written": {"UTC-08:00": 3},
@@ -173,7 +203,9 @@ The shape, with invented values:
   "workouts_read": 0,
   "workouts_skipped": {},
   "workouts_skipped_by_type": {},
-  "not_counted": {"ActivitySummary": 1}
+  "activity_days_read": 1,
+  "activity_days_skipped": {},
+  "not_counted": {"Me": 1}
 }
 ```
 
@@ -190,8 +222,8 @@ last days of everyday data, sleep, and workouts.
 - Never add sources together: a phone and a watch count the same steps.
 - Use `sum` for steps, distance and energy; `average`, `min` and `max` for readings such as heart rate.
 - A missing day is not a zero.
-- A day is the day a record began, so one night's sleep is split over two dates. Time in bed can cover
-  the time asleep.
+- A day is the day a record began, so one night's sleep is split over two dates. The Health app is
+  reported to show a night under the day it ends. Time in bed can cover the time asleep.
 - `%` is a fraction, as far as is known: Apple documents 0 to 1 for its programming interface, not for
   the export file.
 - The parser was built and tested on invented data, and no comparison with the Health app is on record.

@@ -1,6 +1,6 @@
 # When it stops
 
-It writes nothing unless it can write all five files. They are readable only by you. `summary.json`
+It writes nothing unless it can write all six files. They are readable only by you. `summary.json`
 is written last, so a folder without it is from a run that was cut off.
 
 | Message | What to do |
@@ -21,6 +21,7 @@ is written last, so a folder without it is from a run that was cut off.
 | `the zip holds more than one export` | give the XML file you want |
 | `all ... were skipped`, `no record and no workout` | nothing could be used; any reason is in the message |
 | `no summary.json there` | give `preview` the folder that a finished run wrote |
+| `an earlier or a later version of the tool wrote that run` | run the parser again into a new folder, then give `preview` that one |
 | `not from one run`, `not a table this tool wrote`, `the summaries cannot be read`, `has a row with the wrong number of cells` | the files were changed or mixed: run the parser again into a new folder |
 
 It also refuses an export that could hide or change a number:
@@ -31,6 +32,7 @@ It also refuses an export that could hide or change a number:
   a reference could then vanish from a value without an error. A file that declares
   `standalone="yes"` is read, and a reference it cannot resolve is an error
 - a DTD that gives a default, even an empty one, to `type`, `value`, `unit`, `sourceName`,
-  `startDate`, `endDate`, `duration`, `durationUnit` or `workoutActivityType`
+  `startDate`, `endDate`, `duration`, `durationUnit`, `workoutActivityType`, or an attribute of an
+  activity summary that has a column in `activity.csv`, such as `dateComponents`
 
 Exit codes: 0 done, 1 refused or unreadable, 2 wrong usage.
