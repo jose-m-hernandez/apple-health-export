@@ -17,11 +17,13 @@ from pathlib import Path
 from xml.parsers import expat
 
 from .preview import build
-from .reader import (Refused, by_reason, in_words, malformed, read, refuse_an_empty_result,
-                     time_zone)
+from .reader import (ACTIVITY, FORMAT_VERSION, Refused, by_reason, in_words, malformed, read,
+                     refuse_an_empty_result, time_zone)
 
 REPOSITORY = Path(__file__).resolve().parent.parent
-OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "summary.json")
+# In the order written. summary.json is last: a folder without it is from a run that was cut off.
+OUTPUTS = ("daily.csv", "categories.csv", "workouts.csv", "types.csv", "activity.csv",
+           "summary.json")
 NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
 
 
@@ -68,6 +70,10 @@ def tables(totals):
         in sorted(totals.workouts, key=lambda row: row[:6])]
     yield "types.csv", ("type", "records", "first_date", "last_date"), [
         (kind, *seen) for kind, seen in sorted(totals.types.items())]
+    # By date alone: two summaries of one day keep the order the export has them in.
+    yield "activity.csv", tuple(column for column, _ in ACTIVITY), [
+        [value if isinstance(value, str) else decimal(value) for value in row]
+        for row in sorted(totals.activity, key=lambda row: row[0])]
 
 
 def create(path, made):
@@ -96,7 +102,8 @@ def write(out, totals):
                 writer.writerow(header)
                 writer.writerows([cell(value) for value in row] for row in rows)
         with create(os.path.join(out, "summary.json"), made) as handle:
-            json.dump({"export_date": totals.export_date,
+            json.dump({"format_version": FORMAT_VERSION,
+                       "export_date": totals.export_date,
                        "time_zone": str(totals.zone),
                        "utc_offsets_written": totals.offsets,
                        "records_read": totals.records_read,
@@ -106,6 +113,8 @@ def write(out, totals):
                        "workouts_read": totals.workouts_read,
                        "workouts_skipped": by_reason(totals.workouts_skipped),
                        "workouts_skipped_by_type": nested(totals.workouts_skipped),
+                       "activity_days_read": totals.activity_read,
+                       "activity_days_skipped": totals.activity_skipped,
                        "not_counted": totals.not_counted},
                       handle, indent=2, sort_keys=True)
             handle.write("\n")
@@ -167,7 +176,9 @@ def main(argv=None):
         return preview(argv[1:])
     parser = argparse.ArgumentParser(prog="python3 -m health_export",
                                      usage="%(prog)s EXPORT --out DIR --time-zone NAME",
-                                     description="Summaries from an Apple Health export.",
+                                     description="Summaries from an Apple Health export: daily, "
+                                                 "categories, workouts, types and activity "
+                                                 "tables (CSV), and summary.json.",
                                      epilog="Then: python3 -m health_export preview DIR --out FILE "
                                             "writes a short Markdown preview of them.")
     parser.add_argument("export", metavar="EXPORT", help="export.zip or export.xml")
@@ -199,13 +210,17 @@ def main(argv=None):
     except Exception as why:
         problem = "the export cannot be read (%s)" % type(why).__name__
     else:
-        print("wrote %d files to %s: %d records read, %d skipped; %d workouts read, %d skipped" % (
-            len(OUTPUTS), out,
-            totals.records_read, sum(totals.records_skipped.values()),
-            totals.workouts_read, sum(totals.workouts_skipped.values())))
-        for name, skipped in (("records", totals.records_skipped), ("workouts", totals.workouts_skipped)):
+        print("wrote %d files to %s: %d records read, %d skipped; %d workouts read, %d skipped; "
+              "%d activity summaries read, %d skipped" % (
+                  len(OUTPUTS), out,
+                  totals.records_read, sum(totals.records_skipped.values()),
+                  totals.workouts_read, sum(totals.workouts_skipped.values()),
+                  totals.activity_read, sum(totals.activity_skipped.values())))
+        for name, skipped in (("records", by_reason(totals.records_skipped)),
+                              ("workouts", by_reason(totals.workouts_skipped)),
+                              ("activity summaries", totals.activity_skipped)):
             if skipped:
-                print("%s skipped: %s" % (name, in_words(by_reason(skipped))))
+                print("%s skipped: %s" % (name, in_words(skipped)))
         if totals.repeats:
             print("warning: %d records repeat another record exactly, and every copy is in the "
                   "totals; summary.json lists their types" % sum(totals.repeats.values()))

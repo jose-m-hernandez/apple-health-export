@@ -8,7 +8,7 @@ import unicodedata
 from collections import Counter
 from datetime import date, datetime
 
-from .reader import WHEN, Refused, time_zone
+from .reader import FORMAT_VERSION, WHEN, Refused, time_zone
 
 DAYS = 7
 SLEEP = "HKCategoryTypeIdentifierSleepAnalysis"
@@ -25,7 +25,8 @@ SLEEP_ORDER = ("InBed", "AsleepCore", "AsleepDeep", "AsleepREM", "AsleepUnspecif
 NEEDED = {"daily.csv": ("date", "type", "source", "unit", "sum", "average", "device"),
           "categories.csv": ("date", "type", "source", "value", "minutes", "device"),
           "workouts.csv": ("start", "activity_type", "source", "duration", "duration_unit"),
-          "types.csv": ("type", "records", "first_date", "last_date")}
+          "types.csv": ("type", "records", "first_date", "last_date"),
+          "activity.csv": ("date",)}  # no figure of it is shown: its rows are only counted
 PREFIX = re.compile(r"HK(QuantityTypeIdentifier|CategoryTypeIdentifier|CategoryValueSleepAnalysis"
                     r"|WorkoutActivityType|DataTypeIdentifier|DataType)")
 # What is not read, in words a person knows. Anything else goes by the name the export gives it.
@@ -35,6 +36,9 @@ NOT_READ = {"Me": "your profile", "ActivitySummary": "activity rings",
             "MetadataEntry": "details an app attached",
             "Correlation": "groups such as a blood pressure pair"}
 NO_CHECK = "There is no full day of steps here to compare with the Health app. Compare another figure."
+# Said wherever the preview asks for a comparison or shows sleep, or a right night looks wrong.
+APP_NIGHT = "The Health app is reported to show a night under the day it ends."
+NIGHT = "Here each piece of sleep is on the day it began. " + APP_NIGHT
 UNSEEN = ("Cc", "Cf", "Cs", "Cn")
 GUARDED = re.compile(r"'[=+\-@\t\r\n]")
 
@@ -87,7 +91,7 @@ def length(minutes):
 
 
 def rows(folder, name):
-    # utf-8-sig reads a table with the byte order mark, and one from an earlier version without it.
+    # utf-8-sig reads a table with the byte order mark, and one saved again without it.
     with open(os.path.join(folder, name), encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, strict=True)
         if not set(NEEDED[name]) <= set(reader.fieldnames or ()):
@@ -131,18 +135,35 @@ def named(source, device):
     return "%s (%s)" % (source, text(device)) if device else source
 
 
-def sources(order, used, unit_of=None):
-    """Where the cells come from, and every other source by name, so that an odd name is seen."""
-    def told(key):
+def days_of(groups, key, taken):
+    """The days of the source a row belongs to. The tables write two names alike in one case
+    ('=x and =x), so a second row for what is already held is another source, not a newer figure.
+    """
+    number = 0
+    while taken(groups.get((*key, number), {})):
+        number += 1
+    return groups.setdefault((*key, number), {})
+
+
+def sources(order, used, here, unit_of=None):
+    """Where the cells come from, and every other source by name, so that an odd name is seen.
+
+    here holds the sources with a reading in the days shown. The others are named apart, because
+    "not shown" would say that they have something there.
+    """
+    def told(key):  # a key ends in the device, then the number days_of() gave it
         unit = unit_of(key) if unit_of else ""
-        return named(key[0], key[-1]) + (", in %s" % unit if unit else "")
+        return named(key[0], key[-2]) + (", in %s" % unit if unit else "")
     words = told(order[0])
     others = ["(%d) %s" % (place, told(key)) for place, key in enumerate(order[1:], 2) if key in used]
     if others:
         words += ". Where that has nothing: " + "; ".join(others)
-    unused = [told(key) for key in order[1:] if key not in used]
+    unused = [told(key) for key in order[1:] if key not in used and key in here]
     if unused:
         words += ". Also there, not shown: " + "; ".join(unused)
+    idle = [told(key) for key in order[1:] if key not in here]
+    if idle:
+        words += ". With nothing in these days: " + "; ".join(idle)
     return words + (". They are never added together." if len(order) > 1 else ".")
 
 
@@ -167,7 +188,7 @@ def last_days(dates, exported):
     return [date.fromordinal(day).isoformat() for day in range(first, end.toordinal() + 1)]
 
 
-def accounted(summary, counted, workouts):
+def accounted(summary, counted, workouts, activity):
     """The sentences that say what was read, skipped and not read. Refuses files that disagree."""
     lines = []
     for name, found in (("records", counted), ("workouts", workouts)):
@@ -182,6 +203,15 @@ def accounted(summary, counted, workouts):
             plain(kind) for kind in sorted(by_type) if why in by_type[kind]]))
             for why, count in sorted(skipped.items()))
         lines.append(line + (": %s." % reasons if skipped else "."))
+    read, skipped = summary["activity_days_read"], summary["activity_days_skipped"]
+    if read != activity + sum(skipped.values()):
+        raise Refused("summary.json and the tables count different activity summaries, so they are "
+                      "not from one run")
+    line = "Activity summaries read: %s = %s in the tables + %s skipped" % tuple(
+        format(count, ",") for count in (read, activity, sum(skipped.values())))
+    reasons = "; ".join("%s, %s" % (text(why), format(count, ","))
+                        for why, count in sorted(skipped.items()))
+    lines.append(line + (": %s." % reasons if skipped else "."))
     alone = sum(count for why, count in summary["records_skipped"].items() if "no copy" in why)
     if alone:
         lines.append("**Readings with no copy where one was expected: %s.** They are in no table."
@@ -194,7 +224,8 @@ def accounted(summary, counted, workouts):
             some([plain(kind) for kind in kinds])))
     if len(summary["utc_offsets_written"]) > 1:
         lines.append("**The export was written in %d UTC offsets.** One was expected, so check a "
-                     "few days against the Health app." % len(summary["utc_offsets_written"]))
+                     "few days against the Health app. %s"
+                     % (len(summary["utc_offsets_written"]), NIGHT))
     not_read = Counter(summary["not_counted"])
     if not_read:
         lines.append("In the export but not read: %s." % some([
@@ -209,24 +240,32 @@ def build(folder):
         raise Refused("no summary.json there: give the folder a finished run wrote")
     with open(os.path.join(folder, "summary.json"), encoding="utf-8") as handle:
         summary = json.load(handle)
+    # Before any table is opened: a run of another version may lack one, or mean something else.
+    if summary.get("format_version") != FORMAT_VERSION:
+        raise Refused("an earlier or a later version of the tool wrote that run: run the parser "
+                      "again, into a new folder")
     exported = day_of_export(summary["export_date"], time_zone(summary["time_zone"]))
     csv.field_size_limit(2 ** 31 - 1)  # the parser takes a name of any length
     kinds = [(row["type"], int(row["records"]), row["first_date"], row["last_date"])
              for row in rows(folder, "types.csv")]
     workouts = list(rows(folder, "workouts.csv"))
-    checks = accounted(summary, sum(kind[1] for kind in kinds), len(workouts))
+    activity = sum(1 for _ in rows(folder, "activity.csv"))
+    checks = accounted(summary, sum(kind[1] for kind in kinds), len(workouts), activity)
 
-    daily = {kind: {} for kind, _, _ in MEASURES}  # type -> (source, unit, device) -> date -> value
+    # type -> (source, unit, device, number) -> date -> value
+    daily = {kind: {} for kind, _, _ in MEASURES}
     column = {kind: name for kind, _, name in MEASURES}
     for row in rows(folder, "daily.csv"):
         kind = row["type"]
         if kind in daily:
-            days = daily[kind].setdefault((row["source"], row["unit"], row["device"]), {})
+            days = days_of(daily[kind], (row["source"], row["unit"], row["device"]),
+                           lambda held: row["date"] in held)
             days[row["date"]] = float(row[column[kind]])
-    sleep = {}  # (source, device) -> date -> value -> minutes
+    sleep = {}  # (source, device, number) -> date -> value -> minutes
     for row in rows(folder, "categories.csv"):
         if row["type"] == SLEEP:
-            days = sleep.setdefault((row["source"], row["device"]), {})
+            days = days_of(sleep, (row["source"], row["device"]),
+                           lambda held: row["value"] in held.get(row["date"], ()))
             days.setdefault(row["date"], {})[row["value"]] = float(row["minutes"])
 
     parts = ["# Preview of an Apple Health export",
@@ -256,7 +295,11 @@ def build(folder):
         window = last_days(dates, exported)
         parts += recent(daily, sleep, window)
         if max(dates) > exported:
-            parts.append("Some records are dated after the export. They are in the tables, and not here.")
+            # The days shown stop before the export's, unless there is no earlier day to show. Then
+            # they are the latest there are, and "not here" would be false.
+            parts.append("Some records are dated after the export. They are in the tables, and not here."
+                         if window[-1] < exported else
+                         "Some records are dated after the export, and such days are shown here.")
         check = one_day(daily[MEASURES[0][0]], [day for day in window if day < exported])
     if workouts:
         parts += ["## Workouts", "%s in all. The latest:" % format(len(workouts), ","),
@@ -268,9 +311,10 @@ def build(folder):
     parts[parts.index("## Before you rely on it") + 1] = "\n".join("- " + line for line in (
         "This tool was built and tested on invented data. One real export is reported to have been "
         "read, with nothing skipped, but no comparison with the Health app is on record. Yours may "
-        "hold something it misreads.", check,
+        "hold something it misreads.", "%s %s" % (check, NIGHT),
         "Every day follows %s, days spent elsewhere included." % summary["time_zone"],
-        "Numbers here are rounded. The tables have the full ones."))
+        "Numbers here are rounded. The tables have the full ones.",
+        "This names your sources, which can hold a person's name. Look before you share it."))
     return "\n\n".join(parts) + "\n"
 
 
@@ -279,8 +323,8 @@ def one_day(groups, days):
     day = max((day for found in groups.values() for day in found if day in days), default=None)
     if day is None:
         return NO_CHECK
-    found = sorted(((days[day], named(source, device)) for (source, _, device), days in groups.items()
-                    if day in days), reverse=True)
+    found = sorted(((days[day], named(source, device))
+                    for (source, _, device, _), days in groups.items() if day in days), reverse=True)
     words = "Compare a day with the Health app. For steps on %s, the export has %s." % (
         day, "; ".join("%s from %s" % (shown(total), name) for total, name in found))
     if len(found) == 1:
@@ -320,7 +364,8 @@ def recent(daily, sleep, window):
         columns.append(cells)
         notes.append("- %s: the day's %s from %s" % (
             label, "total" if column == "sum" else "average",
-            sources(order, used, units if len({key[1] for key in order}) > 1 else None)))
+            sources(order, used, {key for key, days in groups.items() if days.keys() & inside},
+                    units if len({key[1] for key in order}) > 1 else None)))
     if columns:
         parts.append(table(head, zip(window, *columns)))
     if notes:
@@ -336,6 +381,7 @@ def recent(daily, sleep, window):
 def nights(sleep, window):
     """Sleep has a cell for each day and stage, because one device may write only the time in bed."""
     order, used, columns = ranked(sleep, set(window)), set(), []
+    here = {key for key, days in sleep.items() if days.keys() & set(window)}
     places = {"HKCategoryValueSleepAnalysis" + name: place for place, name in enumerate(SLEEP_ORDER)}
     values = sorted({value for days in sleep.values() for day in window for value in days.get(day, ())},
                     key=lambda value: (places.get(value, len(places)), value))
@@ -348,5 +394,5 @@ def nights(sleep, window):
     return ["### Sleep, by the day each piece began",
             table(["Day", *map(plain, values)], zip(window, *columns)),
             "- From %s\n- One night is split over two days here: what began before midnight is on the "
-            "first.\n- Don't add the cells of a day. Time in bed can cover the time asleep, and two sources "
-            "can cover the same hours." % sources(order, used)]
+            "first. %s\n- Don't add the cells of a day. Time in bed can cover the time asleep, and two "
+            "sources can cover the same hours." % (sources(order, used, here), APP_NIGHT)]

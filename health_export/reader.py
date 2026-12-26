@@ -7,21 +7,41 @@ import zipfile
 from array import array
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 from itertools import islice
 from operator import eq
 from xml.parsers import expat
 from zoneinfo import ZoneInfo
 
 FOLDER = "apple_health_export"  # the folder inside the zip, the same in every language
+# activity.csv: each column, and the attribute of an ActivitySummary it is read from. The two
+# move-time names come from Apple's programming interface and have not been seen in an export.
+ACTIVITY = (("date", "dateComponents"), ("active_energy", "activeEnergyBurned"),
+            ("active_energy_goal", "activeEnergyBurnedGoal"),
+            ("active_energy_unit", "activeEnergyBurnedUnit"),
+            ("move_time", "appleMoveTime"), ("move_time_goal", "appleMoveTimeGoal"),
+            ("exercise_time", "appleExerciseTime"), ("exercise_time_goal", "appleExerciseTimeGoal"),
+            ("stand_hours", "appleStandHours"), ("stand_hours_goal", "appleStandHoursGoal"))
+ACTIVITY_DATE = "dateComponents"
+ACTIVITY_TEXT = "activeEnergyBurnedUnit"  # the other attributes are numbers
+ACTIVITY_READ = frozenset(name for _, name in ACTIVITY)
 # The attributes this tool reads. A DTD default would give one to a record that has none.
 ATTRIBUTES_USED = frozenset(("type", "value", "unit", "sourceName", "startDate", "endDate",
-                             "duration", "durationUnit", "workoutActivityType"))
+                             "duration", "durationUnit", "workoutActivityType")) | ACTIVITY_READ
 # ASCII only: float() alone also takes "1_000", spaces and the digits of other scripts.
 NUMBER = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?(e[+-]?[0-9]+)?")
 # The model in Apple's device text: "<<HKDevice: 0x1>, name:FAKE, hardware:Watch7,3, software:1>".
 # The whole text is no use as a key: its address changes from record to record.
-HARDWARE = re.compile(r", hardware:([^:]+?)(?:, [A-Za-z ]+:.*)?>?$", re.DOTALL)
+# The model ends only where a key that can follow it begins, because a model's own name can hold
+# ":" and ", ". A key missing from this list makes two rows of one device, which can be seen; ending
+# at any "word:" would add two devices together, which can't.
+HARDWARE = re.compile(r", hardware:(.*?)(?:, (?:software|firmware|localIdentifier|"
+                      r"UDIDeviceIdentifier|creation date):.*)?>?$", re.DOTALL)
+# Goes up whenever a file or a column is added, renamed, removed or changes meaning (see
+# docs/tables.md). preview reads only the number it was written for.
+FORMAT_VERSION = 1
+# A calendar date and nothing else: from Python 3.11 date.fromisoformat() takes other forms too.
+DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 WHEN = "%Y-%m-%d %H:%M:%S %z"
 LIMIT = 1e15
 NO_TYPE = "(no type)"
@@ -44,7 +64,7 @@ def malformed(why):
 
 
 class Skip(Exception):
-    """One record or workout cannot be counted. The message is the reason it is counted under."""
+    """One record, workout or activity summary cannot be counted. The message is the reason."""
 
 
 class CheckedProlog:
@@ -141,6 +161,17 @@ def instant(text):
         raise Skip("bad date")
 
 
+def calendar_date(text):
+    """The date as written. It names a day of a calendar, so no time zone moves it."""
+    if not DAY.fullmatch(text or ""):
+        raise Skip("bad date")
+    try:
+        date.fromisoformat(text)
+    except ValueError:  # the 30th of February
+        raise Skip("bad date")
+    return text
+
+
 def number(text):
     if text is None:
         raise Skip("no value")
@@ -173,6 +204,9 @@ class Totals:
         self.records_skipped = Counter()  # (type, reason) -> how many
         self.workouts_read = 0
         self.workouts_skipped = Counter()
+        self.activity_read = 0
+        self.activity_skipped = Counter()  # reason -> how many: a summary has no type
+        self.activity = []  # one tuple per summary counted, in the order of ACTIVITY
         self.not_counted = Counter()  # what this tool does not read, by name -> how many
         self.daily = {}  # (date, type, source, unit, device) -> [count, sum, min, max]
         self.categories = {}  # (date, type, source, value, device) -> [count, seconds]
@@ -283,6 +317,24 @@ class Totals:
         except Skip as why:
             self.workouts_skipped[activity or NO_TYPE, str(why)] += 1
 
+    def activity_summary(self, attributes):
+        """One ActivitySummary. An absent attribute is a blank cell; a number that is there and
+        is not a number skips the whole day, so no row looks complete with a figure dropped."""
+        self.activity_read += 1
+        self.not_counted.update(name + " of an ActivitySummary" for name in attributes
+                                if name not in ACTIVITY_READ)
+        try:
+            row = [calendar_date(attributes.get(ACTIVITY_DATE))]
+            for _, name in ACTIVITY[1:]:
+                text = attributes.get(name)
+                if name == ACTIVITY_TEXT:
+                    row.append(text or "")
+                else:
+                    row.append(None if text is None else number(text))
+            self.activity.append(tuple(row))
+        except Skip as why:
+            self.activity_skipped[str(why)] += 1
+
     def finish(self):
         """What can be told only at the end: which records came twice, and which inner ones once.
 
@@ -352,7 +404,9 @@ def read(path, zone):
                     name = element.tag.rpartition("}")[2].lower()  # without any namespace
                     as_read = len(open_tags) == 1 and element.tag in ("Record", "Workout")
                     if name not in ("record", "workout"):
-                        if not (len(open_tags) == 1 and element.tag == "ExportDate"):
+                        # Read only at the top and spelled exactly so; any other is listed.
+                        if not (len(open_tags) == 1
+                                and element.tag in ("ExportDate", "ActivitySummary")):
                             totals.not_counted[element.tag] += 1
                     elif not as_read:
                         totals.not_read(name, element.attrib, open_tags[1:])
@@ -365,6 +419,8 @@ def read(path, zone):
                 totals.record(element.attrib)
             elif element.tag == "Workout":
                 totals.workout(element.attrib)
+            elif element.tag == "ActivitySummary":
+                totals.activity_summary(element.attrib)
             elif element.tag == "ExportDate":
                 totals.export_date = element.get("value")
             root.clear()  # a real export is gigabytes: keep nothing already counted

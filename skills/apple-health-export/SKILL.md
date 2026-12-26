@@ -137,12 +137,13 @@ Read the preview's "Is anything missing?", and tell them about each of these tha
 | skipped records | how many, of what and why. "repeated inside a correlation" or "inside a workout" is expected |
 | readings with no copy | they are in no table |
 | records that repeat | every copy is counted, so totals of those types may be too high. You can't tell by how much |
+| skipped activity summaries | how many and why. They are not in `activity.csv` |
 | things not read | what the export holds that no table does, such as workout distance and energy |
 | more than one UTC offset | one was expected, so days may be off |
 
 Always tell them this: **the parser was built and tested on invented data.** One real export is
 reported to have been read, with nothing skipped, but no comparison with the Health app is on record,
-so theirs may hold something it misreads. Then ask them to compare one day of steps with the Health app. The tables file a night under the day it began; the Health app is reported to show it under the day it ends. The
+so theirs may hold something it misreads. Then ask them to compare one day of steps with the Health app. The tables file each piece of sleep under the day it began; the Health app is reported to show a night under the day it ends. The
 preview's first part gives the day and each source's total. How the app merges sources is not
 confirmed. Its total is likely to be near the largest one or above it, and not above all of them
 together. If it is far outside that, stop relying on the tables and say so. In Health they'll find it under Steps, in the
@@ -160,7 +161,7 @@ These traps change what a number means:
   and `max`.** For another type, look up whether Apple calls it cumulative or discrete.
 - **Time in bed can cover the time asleep.** Don't add them.
 - **A row's day is the day the record began.** One night's sleep is split over two dates, so a day's
-  sleep rows are not a night.
+  sleep rows are not a night. The Health app is reported to show a night under the day it ends.
 - **A missing day is not a zero.** The watch may have been on its charger.
 - **The day of the export is only part of a day.**
 - **Days follow one time zone,** time spent elsewhere included.

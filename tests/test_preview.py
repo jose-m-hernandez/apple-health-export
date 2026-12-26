@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from tests import invented_export
-from tests.test_parser import PHONE, WATCH, export, record, steps, workout
+from tests.test_parser import PHONE, WATCH, activity, export, record, steps, workout
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 EXAMPLE = REPOSITORY / "docs" / "example-preview.md"
@@ -160,6 +160,64 @@ class PreviewTest(unittest.TestCase):
         words = self.preview(steps(111, source="=FAKE"), steps(222, source="'=FAKEB"))
         self.assertIn("222 from `=FAKEB`; 111 from `=FAKE`", words)
 
+    def test_two_sources_the_tables_write_alike_are_two_sources(self):
+        words = self.preview(steps(111, source="=FAKE"), steps(222, source="'=FAKE"))
+        self.assertIn("222 from `=FAKE`; 111 from `=FAKE`", words)
+        self.assertIn("not above 333, which is all of them together", words)
+        self.assertIn("Also there, not shown: `=FAKE`.", words)
+
+    def test_two_sources_written_alike_keep_both_nights(self):
+        def piece(source, hour):
+            return record("HKCategoryTypeIdentifierSleepAnalysis", "HKCategoryValueSleepAnalysisInBed",
+                          source=source, unit=None, start=on(1),
+                          end=on(1).replace("08:", "%02d:" % hour))
+        words = self.preview(piece("=FAKE", 9), piece("'=FAKE", 10))
+        # The first row's two hours, not the second row's one written over it.
+        self.assertIn("| 1901-01-01 | 2 h 00 min |", words)
+        self.assertIn("Also there, not shown: `=FAKE`.", words)
+
+    def test_a_source_with_nothing_in_the_days_is_not_called_not_shown(self):
+        words = self.preview(steps(5, start=on(1, "1900-11"), source=WATCH), steps(6))
+        self.assertIn("from %s. With nothing in these days: %s. They are never added together."
+                      % (PHONE, WATCH), words)
+        self.assertNotIn("Also there, not shown", words)
+
+    def test_an_export_date_before_every_record_does_not_hide_the_days_and_say_so(self):
+        path = self.folder / "early.xml"
+        path.write_text('<HealthData><ExportDate value="1954-01-01 08:00:00 -0800"/>%s</HealthData>'
+                        % "".join(steps(500, start=on(day, "1955-06")) for day in range(8, 15)))
+        words = self.preview(path=path)
+        self.assertIn("| 1955-06-14 | 500 |", words)
+        self.assertNotIn("They are in the tables, and not here.", words)
+        self.assertIn("Some records are dated after the export, and such days are shown here.", words)
+
+    def test_activity_summaries_are_counted_and_no_figure_of_theirs_is_shown(self):
+        words = self.preview(steps(5), activity(activeEnergyBurned="777"), activity("FAKEDAY"))
+        self.assertIn("Activity summaries read: 2 = 1 in the tables + 1 skipped: bad date, 1.", words)
+        self.assertNotIn("777", words)
+        path = self.run_folder / "summary.json"
+        summary = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(summary, activity_days_read=1)))
+        self.out.unlink()
+        self.assert_refused("different activity summaries")
+
+    def test_a_run_of_another_format_version_is_refused(self):
+        self.summarise(steps(5))
+        path = self.run_folder / "summary.json"
+        summary = json.loads(path.read_text())
+        for other in (dict(summary, format_version=2), dict(summary, format_version=0),
+                      {key: value for key, value in summary.items() if key != "format_version"}):
+            path.write_text(json.dumps(other))
+            self.assert_refused("an earlier or a later version of the tool wrote that run")
+
+    def test_names_and_nights_are_warned_about(self):
+        words = self.preview(record("HKCategoryTypeIdentifierSleepAnalysis",
+                                    "HKCategoryValueSleepAnalysisInBed", unit=None))
+        self.assertIn("which can hold a person's name. Look before you share it.", words)
+        before, sleep = words.split("### Sleep")
+        for part in (before, sleep):
+            self.assertIn("The Health app is reported to show a night under the day it ends.", part)
+
     def test_the_export_date_is_shown_in_the_zone_the_days_follow(self):
         path = self.folder / "travel.xml"
         path.write_text('<HealthData><ExportDate value="1901-01-05 05:00:00 +0900"/>%s%s</HealthData>' % (
@@ -236,7 +294,7 @@ class PreviewTest(unittest.TestCase):
         self.assertIn("| FAKEThing | 1 | 1901-01-01 | 1901-01-01 |", words)
         self.assertNotIn("The last days", words)
 
-    def test_tables_from_an_earlier_version_with_no_mark_give_the_same_preview(self):
+    def test_tables_saved_without_the_mark_give_the_same_preview(self):
         words = self.preview(steps(5, source="FAKE Tel\u00e9fono"), workout())
         for path in self.run_folder.glob("*.csv"):
             written = path.read_bytes()

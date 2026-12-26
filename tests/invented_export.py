@@ -62,7 +62,10 @@ def export():
                      '%s startDate="1901-03-%02d 17:00:00 -0800" endDate="1901-03-%02d 17:33:18 -0800">\n'
                      '  <WorkoutStatistics type="%sDistanceWalkingRunning" sum="1.11" unit="km"/>\n </Workout>'
                      % (activity, WATCH, day, day, QUANTITY))
-    lines += [' <ActivitySummary dateComponents="1901-03-09" activeEnergyBurned="11"/>', "</HealthData>", ""]
+    lines += [' <ActivitySummary dateComponents="1901-03-09" activeEnergyBurned="111" '
+              'activeEnergyBurnedGoal="222" activeEnergyBurnedUnit="kcal" appleMoveTime="11" '
+              'appleMoveTimeGoal="22" appleExerciseTime="33" appleExerciseTimeGoal="44" '
+              'appleStandHours="5" appleStandHoursGoal="11"/>', "</HealthData>", ""]
     return "\n".join(lines)
 
 
